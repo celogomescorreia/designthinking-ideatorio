@@ -1,0 +1,126 @@
+// ClassRoom: um Durable Object por turma. Guarda a configuração do professor, o resumo das equipes
+// (para o painel do professor e o ranking) e as ideias de cada equipe (para medir originalidade).
+import { DurableObject } from 'cloudflare:workers';
+import { BRIEFINGS } from '../public/js/shared.js';
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+const DEFAULT_CONFIG = { briefingId: 'random', timeScale: 1, oracle: true };
+
+export class ClassRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.d = null;
+    ctx.blockConcurrencyWhile(async () => {
+      this.d = (await ctx.storage.get('d')) || null;
+    });
+  }
+
+  async save() {
+    await this.ctx.storage.put('d', this.d);
+  }
+
+  publicConfig() {
+    return this.d ? this.d.config : null;
+  }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    const p = url.pathname;
+
+    if (p === '/ranking') {
+      const teams = Object.values(this.d?.teams || {}).map((x) => ({ code: x.code, name: x.name, total: x.total, room: x.room })).sort((a, b) => b.total - a.total);
+      return json({ teams });
+    }
+
+    if (p === '/info') {
+      return json({ exists: !!this.d, config: this.publicConfig() });
+    }
+
+    if (p === '/login' && req.method === 'POST') {
+      const { code, key } = await req.json();
+      if (!this.d) {
+        if (String(key).length < 3) return json({ error: 'Escolha uma chave (senha do professor) com pelo menos 3 caracteres.' }, 400);
+        this.d = { code, key, config: { ...DEFAULT_CONFIG }, teams: {}, created: Date.now() };
+        await this.save();
+        return json({ ok: true, created: true, config: this.d.config });
+      }
+      if (this.d.key !== key) return json({ error: 'Chave incorreta para esta turma.' }, 403);
+      return json({ ok: true, created: false, config: this.d.config });
+    }
+
+    // Equipes reportam seu estado (summary inclui as ideias).
+    if (p === '/report' && req.method === 'POST') {
+      if (!this.d) return json({ error: 'Turma inexistente' }, 404);
+      const sum = await req.json();
+      this.d.teams[sum.code] = sum;
+      await this.save();
+      this.broadcast();
+      return json({ ok: true });
+    }
+
+    // Ideias das OUTRAS equipes em uma sala (para medir originalidade).
+    if (p === '/others') {
+      if (!this.d) return json({ texts: [] });
+      const room = Number(url.searchParams.get('room'));
+      const exclude = url.searchParams.get('exclude');
+      const texts = [];
+      for (const [code, t] of Object.entries(this.d.teams)) {
+        if (code === exclude) continue;
+        for (const i of t.ideas || []) if (i.room === room && (i.source !== 'oracle' || i.curated)) texts.push(i.text);
+      }
+      return json({ texts });
+    }
+
+    if (p === '/teacher') {
+      if (!this.d) return new Response('Turma inexistente', { status: 404 });
+      if (url.searchParams.get('key') !== this.d.key) return new Response('Chave incorreta', { status: 403 });
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server, ['teacher']);
+      server.send(JSON.stringify(this.snapshot()));
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return json({ error: 'Rota não encontrada' }, 404);
+  }
+
+  snapshot() {
+    const teams = Object.values(this.d.teams).sort((a, b) => b.total - a.total);
+    return { t: 'class', code: this.d.code, config: this.d.config, teams, briefings: BRIEFINGS, now: Date.now() };
+  }
+
+  broadcast() {
+    const msg = JSON.stringify(this.snapshot());
+    for (const ws of this.ctx.getWebSockets('teacher')) {
+      try { ws.send(msg); } catch { /* ignorar */ }
+    }
+  }
+
+  async webSocketMessage(ws, raw) {
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!this.d) return;
+    if (m.t === 'config') {
+      const c = m.config || {};
+      const ids = ['random', ...BRIEFINGS.map((b) => b.id)];
+      if (ids.includes(c.briefingId)) this.d.config.briefingId = c.briefingId;
+      if (typeof c.oracle === 'boolean') this.d.config.oracle = c.oracle;
+      const ts = Number(c.timeScale);
+      if (ts >= 0.1 && ts <= 3) this.d.config.timeScale = ts;
+      await this.save();
+      this.broadcast();
+    }
+    if (m.t === 'reset') {
+      // limpa o resumo de uma equipe do painel (não apaga o jogo do grupo)
+      delete this.d.teams[String(m.code)];
+      await this.save();
+      this.broadcast();
+    }
+  }
+
+  webSocketClose(ws) {
+    try { ws.close(); } catch { /* ignorar */ }
+  }
+}

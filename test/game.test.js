@@ -1,0 +1,137 @@
+// Teste da lógica do jogo: simula um grupo de 3 jogando as 5 salas.
+import assert from 'node:assert/strict';
+import { newTeam, addMember, act, rolesOf, holderOf, totalScore, view } from '../src/game.js';
+
+const s = newTeam({ classCode: 'T1', code: 'g1', name: 'Grupo 1', briefingId: 'marina' });
+const P = ['a', 'b', 'c'];
+P.forEach((p, i) => addMember(s, p, 'Jogador ' + i, 1000));
+const online = new Set(P);
+let now = 1_000_000;
+const ctx = () => ({ now, online, scale: 1, oracleOn: true });
+const run = (pid, m) => { const r = act(s, pid, m, ctx()); return r; };
+const must = (pid, m) => { const r = run(pid, m); assert.ok(r.ok, `${m.t} falhou: ${r.error}`); return r; };
+const who = (role) => holderOf(s, role).pid;
+
+assert.ok(rolesOf(s, 'a').includes('Facilitador')); // no lobby (shift 0) o primeiro jogador é o Facilitador
+
+must('a', { t: 'start' });
+assert.equal(s.room, 1);
+// papéis só do titular (todos online)
+assert.equal(run(who('Facilitador') === 'a' ? 'b' : 'a', { t: 'begin' }).ok, false);
+must(who('Facilitador'), { t: 'begin' });
+assert.equal(s.phase, 'diverge');
+
+// Sala 1: ideias de todos + oráculo
+const texts = ['Geladeira comunitária no posto de enfermagem', 'Rodízio de janta entre colegas', 'Micro-ondas no corredor com receitas', 'Parceria com restaurantes da região', 'Marmitas congeladas doadas pelos familiares'];
+texts.forEach((t, i) => must(P[i % 3], { t: 'idea', text: t }));
+must('a', { t: 'oracle' });
+assert.equal(s.ideas.filter((i) => i.source === 'oracle').length, 3);
+must(who('Facilitador'), { t: 'judge', target: 'b' });
+must(who('Provocador'), { t: 'provoke' });
+assert.ok(s.provocation.text);
+must(who('Facilitador'), { t: 'toOrganize' });
+// curadoria
+const human = s.ideas.filter((i) => i.source === 'human');
+human.forEach((i, k) => must(who('Curador'), { t: 'tag', id: i.id, tag: k % 2 ? 'Processo' : 'Espaço físico' }));
+const orc = s.ideas.find((i) => i.source === 'oracle');
+must(orc.author, { t: 'edit', id: orc.id, text: 'App de pedidos de marmita só para plantonistas do hospital' });
+assert.equal(orc.curated, true);
+must(who('Escriba'), { t: 'elab', id: human[0].id, who: 'Marina e colegas', how: 'Geladeira no posto', diff: 'Feita pela própria equipe' });
+must(who('Curador'), { t: 'picks', ids: human.slice(0, 3).map((i) => i.id) });
+[0, 1, 2].forEach((i) => must(who('Curador'), { t: 'check', i, v: true }));
+must(who('Facilitador'), { t: 'finish', others: ['Geladeira comunitária no posto de enfermagem'] });
+let sc = s.scores[1];
+console.log('Sala 1', sc);
+assert.ok(sc.total > 0 && sc.penOracle === 10 && sc.penJudge === 2);
+assert.ok(sc.stars >= 0);
+
+function advanceRoom() {
+  const r = s.scores[s.room];
+  if (r.stars < 1) must(who('Facilitador'), { t: 'pass' }); else must(who('Facilitador'), { t: 'next' });
+}
+advanceRoom();
+assert.equal(s.room, 2);
+
+// Sala 2 SCAMPER
+must(who('Facilitador'), { t: 'begin' });
+const [p1] = s.picks;
+['S', 'C', 'A', 'M'].forEach((l, i) => must(P[i % 3], { t: 'idea', text: `Variação ${l} sobre a geladeira do posto`, lens: l, parent: p1 }));
+assert.equal(run('a', { t: 'idea', text: 'sem lente', parent: p1 }).ok, false);
+must('a', { t: 'oracle', parent: p1 });
+assert.equal(s.ideas.filter((i) => i.room === 2 && i.source === 'oracle').length, 3);
+assert.ok(s.ideas.filter((i) => i.room === 2 && i.source === 'oracle').every((i) => i.lens && i.parent === p1));
+must(who('Facilitador'), { t: 'toOrganize' });
+must(who('Facilitador'), { t: 'finish' });
+console.log('Sala 2', s.scores[2]);
+advanceRoom();
+
+// Sala 3 chapéus
+must(who('Facilitador'), { t: 'begin' });
+P.forEach((p) => must(p, { t: 'idea', text: 'Comentário do chapéu sobre a ideia escolhida', parent: p1 }));
+must('b', { t: 'oracle', parent: p1 });
+assert.ok(s.ideas.filter((i) => i.room === 3 && i.source === 'oracle').every((i) => i.hat));
+must(who('Facilitador'), { t: 'rotate' });
+P.forEach((p) => must(p, { t: 'idea', text: 'Outro comentário do chapéu rotacionado ' + p, parent: p1 }));
+assert.equal(new Set(s.ideas.filter((i) => i.room === 3).map((i) => i.hat)).size >= 3, true);
+must(who('Facilitador'), { t: 'toOrganize' });
+must(who('Facilitador'), { t: 'finish' });
+console.log('Sala 3', s.scores[3]);
+advanceRoom();
+
+// Sala 4 crazy 8
+must(who('Facilitador'), { t: 'begin' });
+assert.ok(s.analogy);
+for (let k = 0; k < 6; k++) must(P[k % 3], { t: 'idea', text: `Esboço número ${k} da solução imaginada`, slot: k });
+must('a', { t: 'idea', text: 'Substitui o esboço 0 por outro bem melhor', slot: 0 });
+assert.equal(s.ideas.filter((i) => i.room === 4).length, 6);
+must('a', { t: 'oracle' });
+assert.equal(s.ideas.filter((i) => i.room === 4).length, 8);
+assert.equal(run('a', { t: 'oracle' }).ok, false); // 2º uso: sem quadro livre
+must(who('Facilitador'), { t: 'toOrganize' });
+must(who('Facilitador'), { t: 'finish' });
+console.log('Sala 4', s.scores[4]);
+advanceRoom();
+
+// Sala 5 cocriação
+must(who('Facilitador'), { t: 'begin' });
+const cand = s.ideas.filter((i) => i.room < 5 && (i.source !== 'oracle' || i.curated)).slice(0, 3).map((i) => i.id);
+must(who('Curador'), { t: 'finalists', ids: cand });
+P.forEach((p) => { must(p, { t: 'vote', id: cand[0], d: 1 }); must(p, { t: 'vote', id: cand[1], d: 1 }); });
+must('a', { t: 'vote', id: cand[2], d: 1 });
+assert.equal(run('a', { t: 'vote', id: cand[2], d: 1 }).ok, false); // acima de 3 pontos
+must(who('Facilitador'), { t: 'toOrganize' });
+cand.forEach((id) => must(who('Curador'), { t: 'place', id, impact: 'alto', effort: 'baixo' }));
+must(who('Curador'), {
+  t: 'card', problem: 'Marina não consegue comer bem no plantão', persona: 'Marina, enfermeira de 34 anos',
+  solution: 'Geladeira comunitária com marmitas do dia', diff: 'Custo zero, feita pela própria equipe', test: 'Testar uma semana na ala B',
+  why: 'Resolve a dor da Marina sem custo e pode ser testada já nesta semana, com baixo esforço.',
+});
+[0, 1, 2].forEach((i) => must(who('Curador'), { t: 'check', i, v: true }));
+must(who('Facilitador'), { t: 'finish' });
+console.log('Sala 5', s.scores[5]);
+advanceRoom();
+assert.equal(s.phase, 'final');
+console.log('TOTAL', totalScore(s));
+assert.ok(totalScore(s) > 0);
+
+// papel offline: qualquer um assume
+const s2 = newTeam({ classCode: 'T1', code: 'g2', name: 'G2', briefingId: 'julia' });
+addMember(s2, 'x', 'X', 1); addMember(s2, 'y', 'Y', 1);
+act(s2, 'x', { t: 'start' }, { now, online: new Set(['x', 'y']), scale: 1 });
+const r = act(s2, 'y', { t: 'begin' }, { now, online: new Set(['y']), scale: 1, oracleOn: true });
+assert.ok(r.ok, 'quando o Facilitador está offline outro assume');
+
+// repetir sala com 0 estrela
+const s3 = newTeam({ classCode: 'T1', code: 'g3', name: 'G3', briefingId: 'rafael' });
+addMember(s3, 'z', 'Z', 1);
+const c3 = { now, online: new Set(['z']), scale: 1, oracleOn: false };
+act(s3, 'z', { t: 'start' }, c3); act(s3, 'z', { t: 'begin' }, c3); act(s3, 'z', { t: 'toOrganize' }, c3);
+assert.ok(act(s3, 'z', { t: 'finish' }, c3).ok);
+assert.equal(s3.scores[1].stars, 0);
+assert.equal(act(s3, 'z', { t: 'next' }, c3).ok, false);
+assert.ok(act(s3, 'z', { t: 'repeat' }, c3).ok);
+assert.equal(s3.phase, 'intro');
+assert.equal(act(s3, 'z', { t: 'oracle' }, c3).ok, false);
+
+assert.ok(view(s, online, 1).briefing.id === 'marina');
+console.log('OK: lógica do jogo validada');

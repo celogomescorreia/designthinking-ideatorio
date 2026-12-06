@@ -1,0 +1,468 @@
+// Lógica pura do jogo (sem dependência de Cloudflare): o servidor é a autoridade do estado.
+import {
+  ROLES, ROOMS, LENSES, HATS, HAT_KEYS, MEMBER_COLORS, MAX_MEMBERS,
+  ORACLE_COST, PASS_COST, STAR_STEPS, BRIEFINGS,
+} from '../public/js/shared.js';
+import { ORACLE, PROVOCATIONS, ANALOGIES } from './oracle.js';
+
+const ok = { ok: true };
+const err = (error) => ({ ok: false, error });
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+
+const line = (v, max = 280) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const block = (v, max = 600) => String(v ?? '').replace(/[ \t]+/g, ' ').trim().slice(0, max);
+
+const STOP = new Set('para como com uma que dos das por mais seu sua pela pelo nos nas ser ter foi sao ele ela eles elas isso esse essa este esta num numa uns umas entre sobre sem ate muito pouco cada todo toda todos todas'.split(' '));
+
+export function norm(text) {
+  return String(text).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+export function tokens(text) {
+  return new Set(norm(text).split(' ').filter((w) => w.length > 3 && !STOP.has(w)));
+}
+function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const x of a) if (b.has(x)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+// ---------- estado ----------
+export function newTeam({ classCode, code, name, briefingId }) {
+  return {
+    v: 1, classCode, code, name, briefingId,
+    members: [],
+    room: 0, // 0 = lobby, 1..5 = salas, 6 = cofre
+    phase: 'lobby', // lobby | intro | diverge | organize | result | final
+    timerEnd: 0, timerTotal: 0,
+    nextId: 1, ideas: [], picks: [],
+    finalists: [], votingOpen: false, votes: {}, matrix: {},
+    card: { problem: '', persona: '', solution: '', diff: '', test: '', why: '' },
+    judge: {}, oracle: {}, oracleCursor: {}, check: {},
+    hatShift: 0, analogy: '', provocation: null, provN: 0, lastJudge: null,
+    scores: {}, passes: 0,
+  };
+}
+
+export function addMember(s, pid, name, now) {
+  name = line(name, 24) || 'Jogador';
+  const m = s.members.find((x) => x.pid === pid);
+  if (m) { m.name = name; return ok; }
+  if (s.members.length >= MAX_MEMBERS) return err('Este grupo já está cheio (máximo de 8 pessoas).');
+  s.members.push({ pid, name, color: MEMBER_COLORS[s.members.length % MEMBER_COLORS.length], joined: now });
+  return ok;
+}
+
+// ---------- papéis (rotativos a cada sala) ----------
+export function holderOf(s, role) {
+  const n = s.members.length;
+  if (!n) return null;
+  const shift = Math.max(0, s.room - 1);
+  return s.members[(ROLES.indexOf(role) + shift) % n];
+}
+export function rolesOf(s, pid) {
+  return ROLES.filter((r) => holderOf(s, r)?.pid === pid);
+}
+// Quem tem o papel pode agir; se o titular estiver offline, qualquer um do grupo assume.
+function can(s, pid, role, ctx) {
+  const h = holderOf(s, role);
+  return !h || h.pid === pid || !ctx.online.has(h.pid);
+}
+const timerExpired = (s, ctx) => s.timerEnd && ctx.now > s.timerEnd + 10000;
+
+export function hatFor(s, pid) {
+  const i = s.members.findIndex((m) => m.pid === pid);
+  return HAT_KEYS[(i + s.hatShift) % HAT_KEYS.length];
+}
+
+function startTimer(s, ctx, seconds) {
+  s.timerTotal = Math.max(20, Math.round(seconds * (ctx.scale || 1)));
+  s.timerEnd = ctx.now + s.timerTotal * 1000;
+}
+
+const roomIdeas = (s, room) => s.ideas.filter((i) => i.room === room);
+const findIdea = (s, id) => s.ideas.find((i) => i.id === +id);
+const isHumanish = (i) => i.source !== 'oracle' || i.curated;
+
+// ---------- pontuação ----------
+const FLUENCY_TARGET = { 1: 20, 2: 10, 3: 12, 4: 8 };
+const FLEX_STEP = { 1: 4, 2: 3, 3: 4, 4: 4 };
+const ADHERENCE = [0, 7, 13, 20];
+
+export function totalScore(s) {
+  const sum = Object.values(s.scores).reduce((a, r) => a + (r.total || 0), 0);
+  return Math.max(0, sum - s.passes * PASS_COST);
+}
+export const starsFor = (pts) => STAR_STEPS.filter((x) => pts >= x).length;
+
+function scoreRoom(s, room, others, timeBonus) {
+  if (room === 5) return scoreCocriacao(s, timeBonus);
+  const items = [];
+  const seen = new Set();
+  for (const i of roomIdeas(s, room)) {
+    const k = norm(i.text);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    items.push(i);
+  }
+  const w = (i) => (i.source === 'oracle' && !i.curated ? 0.5 : 1);
+  const fluency = Math.round(clamp(items.reduce((a, i) => a + w(i), 0) / FLUENCY_TARGET[room], 0, 1) * 20);
+
+  const themes = new Set(items.map((i) => i.tag).filter(Boolean));
+  const flex = clamp(themes.size * FLEX_STEP[room], 0, 20);
+
+  const otherTokens = (others || []).map(tokens);
+  let originals = 0;
+  for (const i of items) {
+    if (w(i) < 1) continue;
+    const t = tokens(i.text);
+    if (!otherTokens.some((o) => jaccard(t, o) >= 0.5)) originals++;
+  }
+  const orig = clamp(originals * 5, 0, 20);
+
+  const detailed = items.filter((i) => i.det && ['who', 'how', 'diff'].every((k) => (i.det[k] || '').length >= 5));
+  const elab = clamp(Math.round(detailed.reduce((a, i) => a + 5 * w(i), 0)), 0, 20);
+
+  const checks = (s.check[room] || []).filter(Boolean).length;
+  const adher = ADHERENCE[checks] ?? 0;
+
+  // bônus de equilíbrio: cada membro com >= 20% das ideias do grupo
+  const humans = items.filter((i) => w(i) === 1);
+  const n = s.members.length;
+  let balance = 0;
+  if (humans.length) {
+    if (n <= 1) balance = 10;
+    else {
+      const by = {};
+      humans.forEach((i) => { by[i.author] = (by[i.author] || 0) + 1; });
+      if (s.members.every((m) => (by[m.pid] || 0) / humans.length >= 0.2)) balance = 10;
+    }
+  }
+  const time = timeBonus ? 5 : 0;
+  const penJudge = 2 * (s.judge[room] || 0);
+  const penOracle = ORACLE_COST * (s.oracle[room] || 0);
+  const raw = fluency + flex + orig + elab + adher + balance + time - penJudge - penOracle;
+  const total = clamp(Math.round(raw), 0, 100);
+  return {
+    fluency, flex, orig, elab, adher, balance, time, penJudge, penOracle, total, stars: starsFor(total),
+    counts: { ideas: items.length, themes: themes.size, originals, detailed: detailed.length, oracle: items.filter((i) => i.source === 'oracle').length, checks },
+  };
+}
+
+function scoreCocriacao(s, timeBonus) {
+  const card = s.card;
+  const cardPts = ['problem', 'persona', 'solution', 'diff', 'test'].filter((k) => (card[k] || '').length >= 15).length * 8;
+  const n = s.members.length || 1;
+  const voters = s.members.filter((m) => Object.values(s.votes[m.pid] || {}).some((v) => v > 0)).length;
+  const votePts = Math.round((voters / n) * 15);
+  const placed = s.finalists.filter((id) => s.matrix[id]).length;
+  const matrixPts = s.finalists.length >= 2 ? Math.round((placed / s.finalists.length) * 15) : 0;
+  const whyLen = (card.why || '').length;
+  const whyPts = whyLen >= 80 ? 20 : whyLen >= 40 ? 12 : whyLen >= 15 ? 6 : 0;
+  const checks = (s.check[5] || []).filter(Boolean).length;
+  const alignPts = [0, 4, 7, 10][checks] ?? 0;
+  const time = timeBonus ? 5 : 0;
+  const penOracle = 0;
+  const total = clamp(cardPts + votePts + matrixPts + whyPts + alignPts + time, 0, 100);
+  return {
+    card: cardPts, votes: votePts, matrix: matrixPts, why: whyPts, align: alignPts, time, penOracle,
+    total, stars: starsFor(total),
+    counts: { finalists: s.finalists.length, placed, voters, checks },
+  };
+}
+
+// ---------- Oráculo (simulado) ----------
+function oracleBatch(s, room, m) {
+  const b = ORACLE[s.briefingId] || [];
+  const cur = s.oracleCursor[room] || 0;
+  const pick = (list, n) => Array.from({ length: n }, (_, k) => list[(cur + k) % list.length]);
+  s.oracleCursor[room] = cur + 3;
+  if (room === 1) return pick(b, 3).map((text) => ({ text }));
+  if (room === 2) return pick(ORACLE.scamper, 3);
+  if (room === 3) return pick(ORACLE.hats, 3);
+  return pick(ORACLE.crazy, 3).map((text) => ({ text }));
+}
+
+// ---------- ações ----------
+function resetRoom(s, room) {
+  s.ideas = s.ideas.filter((i) => i.room !== room);
+  delete s.scores[room]; delete s.judge[room]; delete s.oracle[room]; delete s.oracleCursor[room]; delete s.check[room];
+  if (room === 1) s.picks = [];
+  if (room === 5) {
+    s.finalists = []; s.votingOpen = false; s.votes = {}; s.matrix = {};
+    s.card = { problem: '', persona: '', solution: '', diff: '', test: '', why: '' };
+  }
+  s.phase = 'intro';
+  s.timerEnd = 0;
+}
+
+function advance(s) {
+  s.provocation = null;
+  s.timerEnd = 0;
+  if (s.room >= 5) { s.room = 6; s.phase = 'final'; } else { s.room += 1; s.phase = 'intro'; }
+}
+
+const A = {
+  start(s) {
+    if (s.phase !== 'lobby') return err('O jogo já começou.');
+    s.room = 1; s.phase = 'intro';
+    return ok;
+  },
+
+  begin(s, me, m, ctx) {
+    if (s.phase !== 'intro') return err('Esta fase já começou.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador começa a fase.');
+    s.phase = 'diverge';
+    if (s.room === 4) s.analogy = ANALOGIES[Math.floor(Math.random() * ANALOGIES.length)];
+    startTimer(s, ctx, ROOMS[s.room].diverge);
+    return ok;
+  },
+
+  idea(s, me, m, ctx) {
+    if (s.phase !== 'diverge' || s.room < 1 || s.room > 4) return err('Agora não dá para adicionar ideias.');
+    const text = line(m.text, 280);
+    if (text.length < 3) return err('Escreva um pouco mais.');
+    const idea = { id: s.nextId++, room: s.room, author: me.pid, text, source: 'human', curated: false, tag: '', t: ctx.now };
+    if (s.room === 2) {
+      if (!LENSES[m.lens]) return err('Escolha uma lente do SCAMPER.');
+      if (!s.picks.includes(+m.parent)) return err('Escolha a ideia que será transformada.');
+      Object.assign(idea, { lens: m.lens, parent: +m.parent, tag: LENSES[m.lens].name });
+    }
+    if (s.room === 3) {
+      if (!s.picks.includes(+m.parent)) return err('Escolha a ideia a ser avaliada.');
+      const hat = hatFor(s, me.pid);
+      Object.assign(idea, { hat, parent: +m.parent, tag: HATS[hat].name });
+    }
+    if (s.room === 4) {
+      const slot = +m.slot;
+      if (!(slot >= 0 && slot < 8)) return err('Escolha um dos 8 quadros.');
+      s.ideas = s.ideas.filter((i) => !(i.room === 4 && i.slot === slot));
+      idea.slot = slot;
+    }
+    s.ideas.push(idea);
+    return ok;
+  },
+
+  edit(s, me, m, ctx) {
+    const i = findIdea(s, m.id);
+    if (!i || !['diverge', 'organize'].includes(s.phase) || i.room !== s.room) return err('Não é possível editar agora.');
+    if (i.author !== me.pid && !can(s, me.pid, 'Curador', ctx)) return err('Só o autor ou o Curador edita.');
+    const text = line(m.text, 280);
+    if (text.length < 3) return err('Escreva um pouco mais.');
+    if (i.source === 'oracle' && norm(text) !== norm(i.text)) i.curated = true;
+    i.text = text;
+    return ok;
+  },
+
+  del(s, me, m, ctx) {
+    const i = findIdea(s, m.id);
+    if (!i || !['diverge', 'organize'].includes(s.phase) || i.room !== s.room) return err('Não é possível apagar agora.');
+    if (i.author !== me.pid && !can(s, me.pid, 'Curador', ctx)) return err('Só o autor ou o Curador apaga.');
+    s.ideas = s.ideas.filter((x) => x.id !== i.id);
+    s.picks = s.picks.filter((x) => x !== i.id);
+    return ok;
+  },
+
+  elab(s, me, m, ctx) {
+    const i = findIdea(s, m.id);
+    if (!i || s.phase !== 'organize' || i.room !== s.room || s.room > 4) return err('Não é possível detalhar agora.');
+    if (!can(s, me.pid, 'Escriba', ctx)) return err('Só o Escriba detalha as ideias.');
+    i.det = { who: line(m.who, 200), how: line(m.how, 260), diff: line(m.diff, 200) };
+    return ok;
+  },
+
+  tag(s, me, m, ctx) {
+    const i = findIdea(s, m.id);
+    if (!i || s.phase !== 'organize' || ![1, 4].includes(s.room) || i.room !== s.room) return err('Não é possível agrupar agora.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador agrupa os temas.');
+    i.tag = line(m.tag, 24);
+    return ok;
+  },
+
+  picks(s, me, m, ctx) {
+    if (s.phase !== 'organize' || s.room !== 1) return err('A escolha das ideias acontece na organização da Sala 1.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador escolhe as ideias.');
+    const ids = [...new Set((m.ids || []).map(Number))].filter((id) => findIdea(s, id)?.room === 1).slice(0, 3);
+    s.picks = ids;
+    return ok;
+  },
+
+  check(s, me, m, ctx) {
+    if (s.phase !== 'organize' || s.room < 1 || s.room > 5) return err('Não é possível agora.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador faz a autoavaliação.');
+    const i = +m.i;
+    if (!(i >= 0 && i < 3)) return err('Item inválido.');
+    const arr = s.check[s.room] || [false, false, false];
+    arr[i] = !!m.v;
+    s.check[s.room] = arr;
+    return ok;
+  },
+
+  judge(s, me, m, ctx) {
+    if (s.phase !== 'diverge' || s.room < 1 || s.room > 4) return err('O "Julgamento!" vale na fase divergente.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador aciona o Julgamento.');
+    if (!s.members.some((x) => x.pid === m.target)) return err('Jogador inválido.');
+    s.judge[s.room] = (s.judge[s.room] || 0) + 1;
+    s.lastJudge = { pid: m.target, ts: ctx.now };
+    return ok;
+  },
+
+  provoke(s, me, m, ctx) {
+    if (!['diverge', 'organize'].includes(s.phase)) return err('Agora não.');
+    if (!can(s, me.pid, 'Provocador', ctx)) return err('Só o Provocador lança provocações.');
+    s.provN += 1;
+    let idx = Math.floor(Math.random() * PROVOCATIONS.length);
+    if (s.provocation && PROVOCATIONS[idx] === s.provocation.text) idx = (idx + 1) % PROVOCATIONS.length;
+    s.provocation = { text: PROVOCATIONS[idx], by: me.name, ts: ctx.now, n: s.provN };
+    return ok;
+  },
+
+  oracle(s, me, m, ctx) {
+    if (!ctx.oracleOn) return err('O Oráculo está desligado nesta turma.');
+    if (s.phase !== 'diverge' || s.room < 1 || s.room > 4) return err('O Oráculo atende na fase divergente das salas 1 a 4.');
+    const batch = oracleBatch(s, s.room, m);
+    const base = { room: s.room, author: me.pid, source: 'oracle', curated: false, tag: '', t: ctx.now };
+    if (s.room === 2 || s.room === 3) {
+      const parent = s.picks.includes(+m.parent) ? +m.parent : s.picks[0];
+      if (!parent) return err('Não há ideias escolhidas para o Oráculo transformar.');
+      for (const b of batch) {
+        const extra = s.room === 2 ? { lens: b.lens, tag: LENSES[b.lens].name } : { hat: b.hat, tag: HATS[b.hat].name };
+        s.ideas.push({ ...base, id: s.nextId++, text: b.text, parent, ...extra });
+      }
+    } else if (s.room === 4) {
+      const used = new Set(roomIdeas(s, 4).map((i) => i.slot));
+      const free = [0, 1, 2, 3, 4, 5, 6, 7].filter((x) => !used.has(x));
+      if (!free.length) return err('Todos os quadros já estão preenchidos.');
+      batch.slice(0, free.length).forEach((b, k) => s.ideas.push({ ...base, id: s.nextId++, text: b.text, slot: free[k] }));
+    } else {
+      batch.forEach((b) => s.ideas.push({ ...base, id: s.nextId++, text: b.text }));
+    }
+    s.oracle[s.room] = (s.oracle[s.room] || 0) + 1;
+    return ok;
+  },
+
+  rotate(s, me, m, ctx) {
+    if (s.room !== 3 || s.phase !== 'diverge') return err('Os chapéus só trocam na Sala dos Chapéus.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador troca os chapéus.');
+    s.hatShift += 1;
+    return ok;
+  },
+
+  toOrganize(s, me, m, ctx) {
+    if (s.phase !== 'diverge') return err('Fase inválida.');
+    if (!can(s, me.pid, 'Facilitador', ctx) && !timerExpired(s, ctx)) return err('Só o Facilitador avança a fase.');
+    if (s.room === 5 && s.finalists.length < 2) return err('O Curador precisa abrir a votação com pelo menos 2 finalistas.');
+    s.phase = 'organize';
+    startTimer(s, ctx, ROOMS[s.room].organize);
+    return ok;
+  },
+
+  finalists(s, me, m, ctx) {
+    if (s.room !== 5 || s.phase !== 'diverge') return err('Os finalistas são escolhidos na votação.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador escolhe os finalistas.');
+    const ok_ = (id) => { const i = findIdea(s, id); return i && i.room < 5 && isHumanish(i); };
+    const ids = [...new Set((m.ids || []).map(Number))].filter(ok_).slice(0, 5);
+    if (ids.length < 2) return err('Escolha de 2 a 5 finalistas.');
+    s.finalists = ids; s.votingOpen = true; s.votes = {}; s.matrix = {};
+    return ok;
+  },
+
+  vote(s, me, m) {
+    if (s.room !== 5 || s.phase !== 'diverge' || !s.votingOpen) return err('A votação não está aberta.');
+    const id = +m.id;
+    if (!s.finalists.includes(id)) return err('Ideia inválida.');
+    const mine = s.votes[me.pid] || (s.votes[me.pid] = {});
+    const used = Object.values(mine).reduce((a, b) => a + b, 0);
+    const d = +m.d > 0 ? 1 : -1;
+    if (d > 0 && used >= 3) return err('Você já usou seus 3 pontos.');
+    if (d < 0 && !(mine[id] > 0)) return ok;
+    mine[id] = (mine[id] || 0) + d;
+    return ok;
+  },
+
+  place(s, me, m, ctx) {
+    if (s.room !== 5 || s.phase !== 'organize') return err('A matriz fica na segunda parte da Sala 5.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador posiciona na matriz.');
+    const id = +m.id;
+    if (!s.finalists.includes(id)) return err('Ideia inválida.');
+    if (!['alto', 'baixo'].includes(m.impact) || !['alto', 'baixo'].includes(m.effort)) return err('Posição inválida.');
+    s.matrix[id] = { impact: m.impact, effort: m.effort };
+    return ok;
+  },
+
+  card(s, me, m, ctx) {
+    if (s.room !== 5 || s.phase !== 'organize') return err('O cartão é preenchido na segunda parte da Sala 5.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador preenche o cartão.');
+    for (const k of ['problem', 'persona', 'solution', 'diff', 'test', 'why']) {
+      if (typeof m[k] === 'string') s.card[k] = block(m[k], 500);
+    }
+    return ok;
+  },
+
+  finish(s, me, m, ctx) {
+    if (s.phase !== 'organize') return err('Fase inválida.');
+    if (!can(s, me.pid, 'Facilitador', ctx) && !timerExpired(s, ctx)) return err('Só o Facilitador encerra a sala.');
+    if (s.room === 1 && roomIdeas(s, 1).length && !s.picks.length) return err('O Curador precisa escolher (⭐) até 3 ideias para as próximas salas.');
+    const left = Math.max(0, (s.timerEnd - ctx.now) / 1000);
+    const timeBonus = left >= Math.min(60, 0.33 * s.timerTotal);
+    s.scores[s.room] = { ...scoreRoom(s, s.room, m.others, timeBonus), left: Math.round(left) };
+    s.phase = 'result';
+    s.timerEnd = 0;
+    return ok;
+  },
+
+  next(s, me, m, ctx) {
+    if (s.phase !== 'result') return err('Fase inválida.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador sobe o elevador.');
+    const sc = s.scores[s.room];
+    if (!sc || (sc.stars < 1 && !sc.passed)) return err('É preciso ao menos 1 estrela. Repita a sala ou use um passe.');
+    advance(s);
+    return ok;
+  },
+
+  repeat(s, me, m, ctx) {
+    if (s.phase !== 'result') return err('Fase inválida.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador decide.');
+    const sc = s.scores[s.room];
+    if (!sc || sc.stars >= 1) return err('Só é possível repetir uma sala com 0 estrela.');
+    resetRoom(s, s.room);
+    return ok;
+  },
+
+  pass(s, me, m, ctx) {
+    if (s.phase !== 'result') return err('Fase inválida.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador decide.');
+    const sc = s.scores[s.room];
+    if (!sc || sc.stars >= 1) return err('O passe só vale para uma sala com 0 estrela.');
+    sc.passed = true; s.passes += 1;
+    advance(s);
+    return ok;
+  },
+};
+
+export function act(s, pid, m, ctx) {
+  const me = s.members.find((x) => x.pid === pid);
+  if (!me) return err('Jogador desconhecido.');
+  const fn = A[m?.t];
+  if (!fn) return err('Ação inválida.');
+  return fn(s, me, m, ctx) || ok;
+}
+
+// Visão enviada ao cliente.
+export function view(s, online, now) {
+  const b = BRIEFINGS.find((x) => x.id === s.briefingId) || BRIEFINGS[0];
+  return { ...s, briefing: b, online: [...online], total: totalScore(s), now };
+}
+
+// Resumo para o painel do professor.
+export function summary(s, online) {
+  return {
+    code: s.code, name: s.name, room: s.room, phase: s.phase, total: totalScore(s),
+    briefingId: s.briefingId, passes: s.passes, scores: s.scores, card: s.card,
+    members: s.members.map((m) => ({ name: m.name, color: m.color, online: online.has(m.pid) })),
+    ideas: s.ideas.map((i) => ({ room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
+    finalists: s.finalists, updated: Date.now(),
+  };
+}
+
+export { roomIdeas };

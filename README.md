@@ -1,0 +1,80 @@
+# 💡 Ideatório · Laboratório de Criatividade
+
+Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 5 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
+
+| Sala | Técnica | Tópico da pauta |
+|---|---|---|
+| 1 · Tempestade | Brainstorming | Técnicas de criatividade, ideação |
+| 2 · Oficina SCAMPER | SCAMPER | Técnicas de criatividade |
+| 3 · Sala dos Chapéus | Seis Chapéus | Cocriação, avaliação de ideias |
+| 4 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
+| 5 · Sala de Cocriação | Votação + matriz impacto x esforço + cartão da ideia | Cocriação, validação, do conceito ao projeto |
+
+O briefing (persona, dor, restrição) cobre pesquisa/personas; o **Oráculo** (IA simulada) cobre IA Generativa aplicada a Design Thinking.
+
+## Como funciona
+
+- **Professor** abre `/professor.html`, escolhe um código de turma e uma chave (senha) e acompanha as equipes em tempo real. Configura briefing, fator de tempo e liga/desliga o Oráculo.
+- **Alunos** abrem o link da turma (`/?class=CODIGO`), informam nome do grupo e o próprio nome. Quem usa o mesmo grupo na mesma turma joga junto.
+- **Papéis rotativos** a cada sala: ⏱️ Facilitador, ✍️ Escriba, 💡 Provocador, 🗂️ Curador. Se o titular do papel estiver offline, qualquer colega assume.
+- **Pontuação** (até 100 por sala, 500 no total): fluência, flexibilidade, originalidade (comparada às outras equipes da turma), elaboração e aderência (autoavaliação), mais bônus de equilíbrio e de tempo, e penalidades por "Julgamento!" e uso do Oráculo. Mínimo de 1 estrela (50 pts) para subir; senão, repete a sala ou usa um passe (−15).
+- **Oráculo**: custa 10 pts por uso; ideias não editadas valem 50% até a equipe **curar** (editar) a sugestão.
+
+## Arquitetura
+
+```
+public/                 front-end estático (HTML, CSS, canvas isométrico, sem build)
+  js/shared.js          constantes compartilhadas (salas, papéis, briefings, lentes, chapéus)
+  js/scene.js           desenho isométrico (prédio, salas, avatares, post-its, confete)
+  js/app.js             jogo do aluno (painéis de cada sala e fase)
+  js/professor.js       painel do professor
+src/
+  index.js              Worker: rotas /api e /ws, serve os arquivos estáticos
+  game.js               REGRAS DO JOGO (lógica pura, testável em Node)
+  team.js               Durable Object por grupo (estado + WebSocket)
+  classroom.js          Durable Object por turma (config, resumo, ranking, originalidade)
+  oracle.js             banco do Oráculo, provocações e analogias (editável pelo professor)
+test/                   testes (lógica, e2e por WebSocket, partida completa no navegador)
+```
+
+Cloudflare Workers + Durable Objects (com a API de WebSocket hibernável: grupo ocioso não consome). Cada grupo é uma instância isolada com o estado autoritativo no servidor.
+
+## Rodar localmente
+
+```bash
+npm install
+npm run dev          # http://127.0.0.1:8787
+npm test             # testa a lógica do jogo (sem servidor)
+node test/e2e.test.js   # com o servidor rodando: professor + 2 grupos por WebSocket
+```
+
+## Publicar na Cloudflare
+
+```bash
+npx wrangler login
+npm run deploy       # gera https://ideatorio.<sua-conta>.workers.dev
+```
+
+Durable Objects com SQLite funcionam no plano gratuito da Cloudflare. Para um domínio próprio, adicione uma rota em `wrangler.toml`.
+
+## Subir para o GitHub
+
+```bash
+git init && git add . && git commit -m "Ideatório: protótipo inicial"
+gh repo create ideatorio --private --source=. --push
+```
+
+Para deploy automático a cada push, use a integração *Workers Builds* da Cloudflare (Workers & Pages → Connect to Git).
+
+## Personalizar
+
+- **Briefings**: `public/js/shared.js` (`BRIEFINGS`) e as respostas do Oráculo para cada um em `src/oracle.js`.
+- **Oráculo**: as primeiras ideias de cada lista são genéricas de propósito ("crie um app"), para a turma discutir o valor da curadoria humana.
+- **Tempos, pesos e custos**: `ROOMS`, `ORACLE_COST`, `PASS_COST`, `STAR_STEPS` em `shared.js`; fórmulas em `scoreRoom` (`src/game.js`).
+
+## Limitações do protótipo
+
+- A **originalidade** compara as ideias com as das outras equipes que já registraram ideias até o momento em que o grupo encerra a sala (similaridade de palavras); quem encerra primeiro leva vantagem. O professor ainda não tem como ajustar notas.
+- A **chave do professor** é guardada em texto simples e não há limite de requisições: suficiente para uso em aula, não para exposição pública.
+- Se alguém entra no grupo no meio do jogo, os papéis são recalculados.
+- Ainda não há prototipação visual (sala de protótipo/validação com usuários) nem personas geradas por IA: são os próximos andares naturais.

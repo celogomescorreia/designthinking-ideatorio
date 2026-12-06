@@ -1,0 +1,72 @@
+import { ROOMS, BRIEFINGS } from './shared.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const normCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+
+let ws = null, code = '', key = '', data = null;
+const open = new Set(); // equipes com "ver ideias" aberto
+
+try { const s = JSON.parse(sessionStorage.getItem('ideatorio:prof') || '{}'); if (s.code) { $('#lc').value = s.code; $('#lk').value = s.key || ''; } } catch { /* ignorar */ }
+
+$('#lf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('#le'); err.hidden = true;
+  code = normCode($('#lc').value); key = $('#lk').value;
+  const r = await fetch('/api/class/login', { method: 'POST', body: JSON.stringify({ code, key }) });
+  const j = await r.json();
+  if (!r.ok) { err.textContent = j.error || 'Erro ao entrar.'; err.hidden = false; return; }
+  sessionStorage.setItem('ideatorio:prof', JSON.stringify({ code, key }));
+  $('#login').hidden = true; $('#dash').hidden = false;
+  $('#dcode').textContent = code;
+  const link = `${location.origin}/?class=${encodeURIComponent(code)}`;
+  $('#dlink').innerHTML = `Link para os alunos: <b>${esc(link)}</b>`;
+  $('#copyLink').onclick = () => navigator.clipboard?.writeText(link);
+  connect();
+});
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/class?class=${encodeURIComponent(code)}&key=${encodeURIComponent(key)}`);
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'class') { data = m; render(); } };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+
+function cfgInit() {
+  $('#cBrief').innerHTML = `<option value="random">Sorteado por grupo</option>${BRIEFINGS.map((b) => `<option value="${b.id}">${esc(b.titulo)} (${esc(b.persona.split(',')[0])})</option>`).join('')}`;
+  const send = () => ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'config', config: { briefingId: $('#cBrief').value, timeScale: Number($('#cTime').value), oracle: $('#cOracle').value === '1' } }));
+  ['#cBrief', '#cTime', '#cOracle'].forEach((s) => $(s).addEventListener('change', send));
+}
+cfgInit();
+
+function render() {
+  const c = data.config;
+  if (document.activeElement?.tagName !== 'SELECT') {
+    $('#cBrief').value = c.briefingId; $('#cOracle').value = c.oracle ? '1' : '0';
+    const opts = [...$('#cTime').options].map((o) => Number(o.value));
+    $('#cTime').value = String(opts.includes(c.timeScale) ? c.timeScale : 1);
+  }
+  $('#tcount').textContent = data.teams.length;
+  const byName = [...data.teams].sort((a, b) => a.name.localeCompare(b.name));
+  $('#teams').innerHTML = byName.map(teamCard).join('') || '<p class="mut">Nenhuma equipe entrou ainda. Passe o código da turma para os alunos.</p>';
+  $('#rank').innerHTML = data.teams.map((t, i) => `<tr><td>${i + 1}º</td><td><b>${esc(t.name)}</b></td><td>Sala ${Math.min(t.room, 5) || 'lobby'}</td><td>${t.total} pts</td></tr>`).join('');
+  document.querySelectorAll('details[data-team]').forEach((d) => d.addEventListener('toggle', () => (d.open ? open.add(d.dataset.team) : open.delete(d.dataset.team))));
+}
+
+function teamCard(t) {
+  const prog = [1, 2, 3, 4, 5].map((r) => `<i class="${t.scores[r] ? 'done' : t.room === r ? 'now' : ''}" title="${ROOMS[r].name}"></i>`).join('');
+  const phase = { lobby: 'no lobby', intro: 'lendo a técnica', diverge: 'gerando ideias', organize: 'organizando', result: 'vendo resultado', final: 'concluiu' }[t.phase] || t.phase;
+  const where = t.room >= 1 && t.room <= 5 ? `Sala ${t.room} · ${ROOMS[t.room].name}` : t.room === 6 ? 'Cofre' : 'Lobby';
+  const byRoom = [1, 2, 3, 4].map((r) => {
+    const list = t.ideas.filter((i) => i.room === r);
+    if (!list.length) return '';
+    return `<h4>Sala ${r} · ${ROOMS[r].name} (${list.length})</h4><ul>${list.map((i) => `<li class="${i.source === 'oracle' && !i.curated ? 'o' : ''}">${esc(i.text)} <span class="mut">— ${esc(i.author)}${i.source === 'oracle' ? (i.curated ? ' · Oráculo curada' : ' · Oráculo') : ''}${i.tag ? ' · ' + esc(i.tag) : ''}</span></li>`).join('')}</ul>`;
+  }).join('');
+  const cardTxt = t.card && (t.card.solution || t.card.problem) ? `<h4>🃏 Cartão da ideia</h4><ul><li><b>Problema:</b> ${esc(t.card.problem)}</li><li><b>Solução:</b> ${esc(t.card.solution)}</li><li><b>Diferencial:</b> ${esc(t.card.diff)}</li><li><b>Primeiro teste:</b> ${esc(t.card.test)}</li><li><b>Por quê:</b> ${esc(t.card.why)}</li></ul>` : '';
+  const scores = Object.entries(t.scores).map(([r, s]) => `Sala ${r}: ${s.total} (${'★'.repeat(s.stars)}${s.passed ? ' passe' : ''})`).join(' · ');
+  return `<div class="team"><h3><span>${esc(t.name)}</span><span style="color:var(--acc)">${t.total} pts</span></h3>
+    <div class="mut small">${where} · ${phase}</div><div class="prog">${prog}</div>
+    <div class="members">${t.members.map((m) => `<span class="mem ${m.online ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}</span>`).join('')}</div>
+    <div class="small mut">${scores || 'Sem salas concluídas'}</div>
+    <details data-team="${esc(t.code)}" ${open.has(t.code) ? 'open' : ''}><summary>Ver ideias (${t.ideas.length})</summary><div class="rooms">${byRoom || '<p class="mut">Sem ideias ainda.</p>'}${cardTxt}</div></details></div>`;
+}

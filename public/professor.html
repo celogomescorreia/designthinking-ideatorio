@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ideatório · Painel do professor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    body { padding: 0; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 18px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px; }
+    .code { font-size: 40px; font-weight: 900; letter-spacing: 3px; color: var(--acc); }
+    .cfg { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+    .cfg label { margin: 0; min-width: 180px; }
+    .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+    .team { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+    .team h3 { display: flex; justify-content: space-between; gap: 8px; }
+    .prog { display: flex; gap: 5px; margin: 8px 0; }
+    .prog i { flex: 1; height: 10px; border-radius: 6px; background: #12153a; }
+    .prog i.done { background: var(--ok); } .prog i.now { background: var(--acc); }
+    .login { max-width: 420px; margin: 12vh auto; }
+    .rank td { padding: 4px 8px; }
+    details summary { cursor: pointer; font-weight: 800; margin-top: 8px; }
+    .rooms { font-size: 13px; }
+    .rooms h4 { margin: 8px 0 4px; color: var(--acc); }
+    .rooms li { margin: 2px 0; }
+    .o { color: #b197fc; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section id="login" class="join-card login">
+      <div class="logo">🎓 Painel do professor</div>
+      <p class="sub">Crie uma turma nova ou entre em uma existente.</p>
+      <form id="lf">
+        <label>Código da turma<input id="lc" placeholder="ex.: 3SIA-2026" maxlength="24" required></label>
+        <label>Chave do professor (senha)<input id="lk" type="password" placeholder="mínimo de 3 caracteres" required></label>
+        <button class="btn primary big" type="submit">Entrar / criar turma</button>
+        <p id="le" class="err" hidden></p>
+      </form>
+      <p class="hint">Se o código ainda não existe, a turma é criada com a chave informada. <a href="/">← Voltar ao jogo</a></p>
+    </section>
+
+    <section id="dash" hidden>
+      <div class="bar">
+        <div><div class="mut small">Código da turma</div><div class="code" id="dcode"></div></div>
+        <div class="grow mut small" id="dlink"></div>
+        <button class="btn" id="copyLink">📋 Copiar link dos alunos</button>
+      </div>
+      <div class="card cfg">
+        <label>Briefing<select id="cBrief"></select></label>
+        <label>Tempo das fases<select id="cTime">
+          <option value="0.25">Teste rápido (25%)</option><option value="0.5">Curto (50%)</option><option value="1">Normal (100%)</option><option value="1.5">Longo (150%)</option><option value="2">Dobro (200%)</option></select></label>
+        <label style="min-width:140px"><span>Oráculo (IA simulada)</span><select id="cOracle"><option value="1">Ligado</option><option value="0">Desligado</option></select></label>
+        <div class="mut small grow">O briefing vale para novos grupos. Grupos já criados mantêm o seu.</div>
+      </div>
+      <div class="bar"><h2 style="margin:0">Equipes (<span id="tcount">0</span>)</h2><span class="mut small">atualiza em tempo real</span></div>
+      <div class="tgrid" id="teams"></div>
+      <div class="card" style="margin-top:14px"><h3>🏅 Ranking</h3><table class="score rank" id="rank"></table></div>
+    </section>
+  </div>
+  <script type="module" src="/js/professor.js"></script>
+</body>
+</html>

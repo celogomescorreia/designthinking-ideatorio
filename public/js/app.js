@@ -1,0 +1,521 @@
+import { createScene } from './scene.js';
+import { ROOMS, ROLES, ROLE_INFO, LENSES, HATS, HAT_KEYS, THEME_SUGGESTIONS, CHECKS, ORACLE_COST, PASS_COST, STAR_STEPS } from './shared.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem('ideatorio:v1') || '{}'); } catch { return {}; } },
+  set(o) { try { localStorage.setItem('ideatorio:v1', JSON.stringify({ ...store.get(), ...o })); } catch { /* ignorar */ } },
+};
+const ROLE_EMOJI = { Facilitador: '⏱️', Escriba: '✍️', Provocador: '💡', Curador: '🗂️' };
+
+const ROOM_TEXT = {
+  1: {
+    resumo: 'Brainstorming: gerar o máximo de ideias possível, sem julgar. Quantidade primeiro, qualidade depois.',
+    regras: ['Nenhuma crítica agora: adie o julgamento.', 'Quanto mais ideias, melhor.', 'Construam sobre as ideias dos colegas.', 'Ideias malucas são bem-vindas.'],
+    diverge: 'Escrevam ideias para o problema da persona. Todo mundo escreve ao mesmo tempo.',
+    organize: 'Agrupem as ideias em temas (Curador), escolham até 3 ideias ⭐ para as próximas salas, detalhem as melhores (Escriba) e façam a autoavaliação.',
+  },
+  2: {
+    resumo: 'SCAMPER: sete lentes para transformar uma ideia que já existe em novas versões.',
+    regras: ['Escolham uma das ideias ⭐ da sala anterior.', 'Passem a ideia por cada lente: Substituir, Combinar, Adaptar, Modificar, Propor outro uso, Eliminar, Reorganizar.', 'Cada variação é uma nova ideia, mesmo que pareça estranha.'],
+    diverge: 'Escolham uma ideia, uma lente e escrevam a variação. Usem várias lentes diferentes.',
+    organize: 'Detalhem as melhores variações (Escriba) e façam a autoavaliação.',
+  },
+  3: {
+    resumo: 'Seis Chapéus: cada pessoa avalia as ideias por um tipo de pensamento por vez, e depois trocam.',
+    regras: ['Cada jogador usa um chapéu de cor e pensa só naquela perspectiva.', 'Branco: fatos. Vermelho: emoções. Preto: riscos. Amarelo: benefícios. Verde: alternativas. Azul: processo.', 'O Facilitador troca os chapéus para todos verem a ideia por outros ângulos.'],
+    diverge: 'Comentem as ideias ⭐ usando o seu chapéu. Peçam a troca de chapéus para cobrir mais perspectivas.',
+    organize: 'Detalhem os melhores comentários (Escriba) e façam a autoavaliação.',
+  },
+  4: {
+    resumo: 'Crazy 8: oito esboços de ideias em pouco tempo, forçados por uma analogia sorteada.',
+    regras: ['Preencham os 8 quadros: um esboço por quadro.', 'A analogia sorteada precisa inspirar pelo menos algumas ideias.', 'Sem perfeccionismo: o tempo curto é parte do método.'],
+    diverge: 'Preencham os 8 quadros. Distribuam os quadros entre o grupo.',
+    organize: 'Agrupem os esboços em temas (Curador), detalhem os melhores (Escriba) e façam a autoavaliação.',
+  },
+  5: {
+    resumo: 'Cocriação: convergir com critério. O grupo escolhe a melhor ideia por votos e pela matriz impacto x esforço.',
+    regras: ['O Curador escolhe de 2 a 5 finalistas entre todas as ideias.', 'Cada pessoa tem 3 pontos para distribuir.', 'Depois, posicionem os finalistas na matriz e escrevam o cartão da ideia.'],
+    diverge: 'Curador: escolha os finalistas. Depois todos votam com seus 3 pontos.',
+    organize: 'Posicionem os finalistas na matriz, preencham o cartão da ideia e justifiquem a escolha.',
+  },
+};
+
+const CRIT = {
+  fluency: ['Fluência', 'ideias válidas', 'Faltou quantidade: no brainstorming, ideias demais é melhor que ideias de menos.'],
+  flex: ['Flexibilidade', 'temas / variações diferentes', 'Pouca variedade: olhem o problema por ângulos diferentes (serviço, processo, espaço, comunicação...).'],
+  orig: ['Originalidade', 'ideias que nenhuma outra equipe teve', 'Muitas ideias parecidas com as de outras equipes: provoquem o óbvio com "e se...?".'],
+  elab: ['Elaboração', 'ideias detalhadas', 'Detalhem as melhores ideias: para quem, como funciona e qual é o diferencial.'],
+  adher: ['Aderência ao briefing', 'itens da autoavaliação', 'Voltem à persona: a ideia resolve a dor dela e respeita a restrição?'],
+};
+const CRIT5 = {
+  card: ['Cartão da ideia', 'campos completos', 'Preencham todos os campos do cartão com pelo menos uma frase completa.'],
+  votes: ['Votação', 'pessoas que votaram', 'Todo mundo do grupo precisa votar: a decisão é coletiva.'],
+  matrix: ['Matriz impacto x esforço', 'finalistas posicionados', 'Posicionem todos os finalistas na matriz.'],
+  why: ['Justificativa', 'texto de justificativa', 'Expliquem por que esta ideia: dor da persona, esforço e primeiro teste.'],
+  align: ['Alinhamento com a persona', 'itens da autoavaliação', 'Confiram se a ideia escolhida resolve a dor principal da persona.'],
+};
+
+let S = null, ws = null, offset = 0, reconnect = null, scene = null;
+const me = { pid: store.get().pid || (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()), name: '' };
+store.set({ pid: me.pid });
+const cls = { code: '', team: '' };
+const ui = { lens: 'S', parent: null, editing: null, elab: null, finalSel: null, hatInfo: true };
+
+// ---------- entrada ----------
+const normCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+{
+  const st = store.get(); const q = new URLSearchParams(location.search);
+  $('#jClass').value = normCode(q.get('class') || st.cls || '');
+  $('#jTeam').value = st.team || ''; $('#jName').value = st.name || '';
+}
+$('#joinForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('#jErr'); err.hidden = true;
+  cls.code = normCode($('#jClass').value); cls.team = $('#jTeam').value.trim(); me.name = $('#jName').value.trim();
+  try {
+    const info = await fetch(`/api/class/${encodeURIComponent(cls.code)}`).then((r) => r.json());
+    if (!info.exists) { err.textContent = 'Turma não encontrada. Confira o código com seu professor.'; err.hidden = false; return; }
+  } catch { err.textContent = 'Não consegui falar com o servidor.'; err.hidden = false; return; }
+  store.set({ cls: cls.code, team: cls.team, name: me.name });
+  $('#join').hidden = true; $('#game').hidden = false;
+  scene = createScene($('#cv'));
+  connect();
+});
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/team?class=${encodeURIComponent(cls.code)}&team=${encodeURIComponent(cls.team)}&teamName=${encodeURIComponent(cls.team)}`);
+  ws.onopen = () => { $('#conn').hidden = true; ws.send(JSON.stringify({ t: 'hello', pid: me.pid, name: me.name })); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'state') {
+      const prevProv = S?.provocation?.n, prevJudge = S?.lastJudge?.ts;
+      S = m.s; offset = S.now - Date.now();
+      if (S.provocation && S.provocation.n !== prevProv && prevProv !== undefined) toast(`💡 ${S.provocation.by} provoca: ${S.provocation.text}`);
+      if (S.lastJudge && S.lastJudge.ts !== prevJudge && prevJudge !== undefined) toast(`⚠️ Julgamento! ${nameOf(S.lastJudge.pid)} criticou cedo demais (−2)`, true);
+      render();
+    }
+    if (m.t === 'error') toast(m.error, true);
+    if (m.t === 'fatal') { toast(m.error, true); ws.onclose = null; ws.close(); $('#game').hidden = true; $('#join').hidden = false; const err = $('#jErr'); err.textContent = m.error; err.hidden = false; }
+  };
+  ws.onclose = () => { $('#conn').hidden = false; clearTimeout(reconnect); reconnect = setTimeout(connect, 1500); };
+}
+const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+
+// ---------- helpers ----------
+const member = (pid) => S.members.find((m) => m.pid === pid);
+const nameOf = (pid) => member(pid)?.name || '?';
+const holder = (role) => { const n = S.members.length; const shift = Math.max(0, S.room - 1); return S.members[(ROLES.indexOf(role) + shift) % n]; };
+const canDo = (role) => { const h = holder(role); return !h || h.pid === me.pid || !S.online.includes(h.pid); };
+const myRoles = () => ROLES.filter((r) => holder(r)?.pid === me.pid);
+const remaining = () => Math.max(0, (S.timerEnd - (Date.now() + offset)) / 1000);
+const roomIdeas = (room = S.room) => S.ideas.filter((i) => i.room === room);
+const ideaById = (id) => S.ideas.find((i) => i.id === +id);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const myHat = () => HAT_KEYS[(S.members.findIndex((m) => m.pid === me.pid) + S.hatShift) % 6];
+const isOracleRaw = (i) => i.source === 'oracle' && !i.curated;
+
+function toast(msg, bad = false) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (bad ? ' bad' : ''); el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+// ---------- render ----------
+function render() {
+  if (!S) return;
+  document.documentElement.style.setProperty('--acc', ROOMS[S.room]?.color || '#ffd43b');
+  scene.setState(S, me);
+  renderTop();
+  renderPanel();
+}
+
+function renderTop() {
+  const steps = ['L', 1, 2, 3, 4, 5, '🏆'].map((l, i) => {
+    const cls_ = i < S.room || S.phase === 'final' ? 'done' : i === S.room ? 'now' : '';
+    return `<div class="step ${cls_}" title="${i === 0 ? 'Lobby' : i === 6 ? 'Cofre' : ROOMS[i].name}">${i < S.room && i > 0 ? '✓' : l}</div>`;
+  }).join('');
+  $('#top').innerHTML = `<div class="brand">💡 Ideatório</div><div class="team">${esc(S.name)} · turma ${esc(S.classCode)}</div><div class="steps">${steps}</div><div class="score-pill">⭐ ${S.total} pts</div>`;
+}
+
+const panel = $('#panel');
+function renderPanel() {
+  const act = document.activeElement;
+  const keep = {};
+  panel.querySelectorAll('input[id],textarea[id],select[id]').forEach((el) => {
+    keep[el.id] = { v: el.value, focus: el === act, s: el.selectionStart, e: el.selectionEnd, k: el.hasAttribute('data-keep') };
+  });
+  const st = panel.scrollTop;
+  panel.innerHTML = buildPanel();
+  for (const [id, k] of Object.entries(keep)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (k.k || k.focus) el.value = k.v;
+    if (k.focus) { el.focus(); try { el.setSelectionRange(k.s, k.e); } catch { /* ignorar */ } }
+  }
+  panel.scrollTop = st;
+  tick();
+}
+
+function tick() {
+  const el = $('#timerTxt'); if (!el || !S) return;
+  const left = remaining();
+  el.textContent = S.timerEnd ? (left > 0 ? fmt(left) : '⏰ Tempo!') : '';
+  el.classList.toggle('low', !!S.timerEnd && left < 30);
+  const bar = $('#tbar'); if (bar) bar.style.width = S.timerTotal ? `${Math.min(100, (left / S.timerTotal) * 100)}%` : '0%';
+}
+setInterval(tick, 500);
+
+// ---------- blocos de HTML ----------
+function briefCard(open = true) {
+  const b = S.briefing;
+  return `<details class="card brief" ${open ? 'open' : ''}><summary>📋 Briefing: ${esc(b.titulo)}</summary>
+    <p><b>Persona:</b> ${esc(b.persona)}</p><p><b>Contexto:</b> ${esc(b.contexto)}</p>
+    <p><b>Dor:</b> ${esc(b.dor)}</p><p><b>Restrição:</b> ${esc(b.restricao)}</p></details>`;
+}
+
+function membersBar() {
+  const rid = S.room;
+  return `<div class="members">${S.members.map((m) => {
+    const on = S.online.includes(m.pid);
+    const n = rid >= 1 && rid <= 4 ? roomIdeas().filter((i) => i.author === m.pid && !isOracleRaw(i)).length : 0;
+    const roles = S.room >= 1 && S.room <= 5 ? ROLES.filter((r) => holder(r)?.pid === m.pid).map((r) => ROLE_EMOJI[r]).join('') : '';
+    return `<span class="mem ${on ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}${m.pid === me.pid ? ' (você)' : ''} ${roles}${n ? `<span class="n">${n}</span>` : ''}</span>`;
+  }).join('')}</div>`;
+}
+
+function rolesCard() {
+  const mine = myRoles();
+  return `<div class="card small"><b>Seus papéis nesta sala:</b> ${mine.length ? mine.map((r) => `${ROLE_EMOJI[r]} ${r}`).join(' · ') : '<span class="mut">nenhum (você contribui com ideias)</span>'}
+    <div class="mut" style="margin-top:4px">${mine.map((r) => `${ROLE_EMOJI[r]} ${ROLE_INFO[r]}`).join('<br>')}</div>
+    <div class="mut" style="margin-top:6px">${ROLES.map((r) => `${ROLE_EMOJI[r]} ${r}: <b>${esc(holder(r)?.name || '-')}</b>`).join(' · ')}</div></div>`;
+}
+
+function ideaCard(i, o = {}) {
+  const m = member(i.author);
+  const raw = isOracleRaw(i);
+  const canEdit = i.author === me.pid || canDo('Curador');
+  const editing = ui.editing === i.id;
+  const phase = S.phase;
+  const tools = [];
+  if (canEdit && ['diverge', 'organize'].includes(phase)) {
+    tools.push(`<button class="btn sm" data-act="edit" data-id="${i.id}">${raw ? '✅ Curar' : '✏️ Editar'}</button>`);
+    tools.push(`<button class="btn sm ghost" data-act="del" data-id="${i.id}">🗑️</button>`);
+  }
+  if (phase === 'organize' && S.room <= 4 && canDo('Escriba')) tools.push(`<button class="btn sm" data-act="elab" data-id="${i.id}">📝 Detalhar</button>`);
+  if (phase === 'organize' && S.room === 1 && canDo('Curador')) {
+    const on = S.picks.includes(i.id);
+    tools.push(`<button class="btn sm ${on ? 'primary' : ''}" data-act="pick" data-id="${i.id}">${on ? '⭐ Escolhida' : '☆ Escolher'}</button>`);
+  }
+  if (phase === 'organize' && [1, 4].includes(S.room)) {
+    if (canDo('Curador')) tools.push(`<input class="tagin" list="themes" id="tag-${i.id}" value="${esc(i.tag)}" placeholder="tema…" data-tag="${i.id}" style="width:130px;margin:0;padding:4px 8px">`);
+  }
+  const det = i.det && (i.det.who || i.det.how || i.det.diff)
+    ? `<div class="det"><b>Para quem:</b> ${esc(i.det.who)}<br><b>Como funciona:</b> ${esc(i.det.how)}<br><b>Diferencial:</b> ${esc(i.det.diff)}</div>` : '';
+  const elabForm = ui.elab === i.id && phase === 'organize' ? `<div class="det">
+      <label>Para quem?<input id="el-who-${i.id}" data-keep value="${esc(i.det?.who || '')}"></label>
+      <label>Como funciona?<input id="el-how-${i.id}" data-keep value="${esc(i.det?.how || '')}"></label>
+      <label>Qual o diferencial?<input id="el-diff-${i.id}" data-keep value="${esc(i.det?.diff || '')}"></label>
+      <div class="row"><button class="btn sm primary" data-act="save-elab" data-id="${i.id}">Salvar detalhes</button><button class="btn sm ghost" data-act="cancel-elab">Cancelar</button></div></div>` : '';
+  return `<div class="idea ${raw ? 'oracle' : ''}" style="--c:${m?.color || '#ffd43b'}">
+    <div class="meta"><b>${esc(m?.name || '?')}</b>
+      ${raw ? '<span class="badge o">🔮 Oráculo · vale 50%</span>' : i.source === 'oracle' ? '<span class="badge c">🔮→✅ curada</span>' : ''}
+      ${i.hat ? `<span class="badge" style="background:${HATS[i.hat].color};color:${['branco', 'amarelo'].includes(i.hat) ? '#222' : '#fff'}">Chapéu ${HATS[i.hat].name}</span>` : ''}
+      ${i.lens ? `<span class="badge t">${i.lens} · ${LENSES[i.lens].name}</span>` : ''}
+      ${i.tag && !i.lens && !i.hat ? `<span class="badge t">${esc(i.tag)}</span>` : ''}
+      ${i.slot !== undefined ? `<span class="badge">Quadro ${i.slot + 1}</span>` : ''}</div>
+    ${editing ? `<textarea id="edit-${i.id}" data-keep>${esc(i.text)}</textarea><div class="row"><button class="btn sm primary" data-act="save-edit" data-id="${i.id}">Salvar</button><button class="btn sm ghost" data-act="cancel-edit">Cancelar</button></div>` : `<p>${esc(i.text)}</p>`}
+    ${det}${elabForm}
+    ${tools.length && !editing ? `<div class="tools">${tools.join('')}</div>` : ''}</div>`;
+}
+
+function checklist() {
+  const labels = CHECKS[S.room] || CHECKS.default;
+  const cur = S.check[S.room] || [false, false, false];
+  const can = canDo('Curador');
+  return `<div class="card checks"><h3>✅ Autoavaliação ${can ? '' : '<span class="mut small">(Curador marca)</span>'}</h3>
+    ${labels.map((l, i) => `<label><input type="checkbox" data-check="${i}" ${cur[i] ? 'checked' : ''} ${can ? '' : 'disabled'}> ${esc(l)}</label>`).join('')}
+    <div class="mut small">O professor pode revisar esta autoavaliação.</div></div>`;
+}
+
+function oracleBtn(extra = '') {
+  return `<button class="btn" data-act="oracle" ${extra}>🔮 Oráculo (−${ORACLE_COST} pts)</button>`;
+}
+
+function toolsRowDiverge() {
+  const bits = [];
+  if (S.room <= 4) bits.push(oracleBtn());
+  if (canDo('Provocador')) bits.push('<button class="btn" data-send=\'{"t":"provoke"}\'>💡 Provocar</button>');
+  if (canDo('Facilitador') && S.room <= 4) {
+    bits.push(`<select id="judgeSel" style="width:auto;margin:0"><option value="">⚠️ Julgamento! em…</option>${S.members.filter((m) => m.pid !== me.pid).map((m) => `<option value="${m.pid}">${esc(m.name)}</option>`).join('')}</select>`);
+  }
+  return `<div class="row">${bits.join('')}</div>`;
+}
+
+function facilBtn(label, msg, cls_ = 'primary') {
+  if (canDo('Facilitador') || (S.timerEnd && remaining() < -10)) return `<button class="btn ${cls_} big" data-send='${JSON.stringify(msg)}'>${label}</button>`;
+  return `<div class="card small mut">⏳ Aguardando o Facilitador (${esc(holder('Facilitador')?.name || '-')}).</div>`;
+}
+
+// ---------- painel por fase ----------
+function buildPanel() {
+  const R = ROOMS[S.room];
+  const phaseName = { lobby: 'Lobby', intro: 'Chegada', diverge: S.room === 5 ? 'Votação' : 'Fase divergente', organize: S.room === 5 ? 'Matriz e cartão' : 'Organização', result: 'Resultado', final: 'Cofre' }[S.phase];
+  const head = `<div class="ph"><span class="chip room">${S.room >= 1 && S.room <= 5 ? `Sala ${S.room} · ${R.name}` : S.room === 6 ? 'Cofre 🏆' : 'Lobby'}</span><span class="chip">${phaseName}</span>
+    <span class="timer" id="timerTxt"></span></div>${['diverge', 'organize'].includes(S.phase) ? '<div class="tbar"><i id="tbar"></i></div>' : ''}`;
+  const prov = S.provocation && ['diverge', 'organize'].includes(S.phase) ? `<div class="prov">💡 ${esc(S.provocation.by)} provoca: ${esc(S.provocation.text)}</div>` : '';
+  const themes = `<datalist id="themes">${THEME_SUGGESTIONS.map((t) => `<option value="${t}">`).join('')}${[...new Set(S.ideas.map((i) => i.tag).filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join('')}</datalist>`;
+  let body = '';
+  switch (S.phase) {
+    case 'lobby': body = viewLobby(); break;
+    case 'intro': body = viewIntro(); break;
+    case 'diverge': body = viewDiverge(); break;
+    case 'organize': body = viewOrganize(); break;
+    case 'result': body = viewResult(); break;
+    case 'final': body = viewFinal(); break;
+  }
+  return head + prov + (S.phase !== 'lobby' && S.phase !== 'final' ? membersBar() : '') + body + themes;
+}
+
+function viewLobby() {
+  return `${briefCard(true)}
+    <div class="card"><h3>🏢 Como funciona</h3>
+      <ul><li>5 salas, 5 técnicas de criatividade. Para subir de andar é preciso ao menos <b>1 estrela</b> (50 pts).</li>
+      <li>Cada sala vale até <b>100 pontos</b>: fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.</li>
+      <li>Papéis rotativos: ⏱️ Facilitador · ✍️ Escriba · 💡 Provocador · 🗂️ Curador.</li>
+      <li>🔮 O Oráculo (IA) ajuda, mas custa ${ORACLE_COST} pts e suas ideias valem 50% até vocês as <b>curarem</b>.</li></ul></div>
+    <div class="card"><h3>👥 Seu grupo (${S.members.length})</h3>${membersBar()}
+      <p class="mut small">Convide os colegas: turma <b>${esc(S.classCode)}</b>, grupo <b>${esc(S.name)}</b>.</p></div>
+    <button class="btn primary big" data-send='{"t":"start"}'>Entrar no elevador ▶</button>`;
+}
+
+function viewIntro() {
+  const T = ROOM_TEXT[S.room], R = ROOMS[S.room];
+  return `<div class="card"><h3>🎯 ${esc(R.tech)}</h3><p>${esc(T.resumo)}</p><ul>${T.regras.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>
+    ${briefCard(S.room === 1)}${rolesCard()}${facilBtn('Começar a fase ▶', { t: 'begin' })}`;
+}
+
+// --- divergente ---
+function viewDiverge() {
+  const r = S.room, T = ROOM_TEXT[r];
+  const info = `<p class="mut small">${esc(T.diverge)}</p>`;
+  const next = r === 5 ? '' : facilBtn('Ir para a organização ▶', { t: 'toOrganize' }, 'good');
+  if (r === 1) return `${info}${briefCard(false)}${composer('Escreva uma ideia e tecle Enter…')}${toolsRowDiverge()}${listIdeas()}${next}`;
+  if (r === 2) return `${info}${briefCard(false)}${pickSelector()}${lensSelector()}${composer('Como ficaria a ideia com esta lente?')}${toolsRowDiverge()}${groupedByParent()}${next}`;
+  if (r === 3) {
+    const h = HATS[myHat()];
+    return `${info}${briefCard(false)}<div class="card hatbox"><span class="hatdot" style="background:${h.color}"></span><div><b>Seu chapéu: ${h.name}</b><br><span class="mut small">${h.focus}</span></div>
+      ${canDo('Facilitador') ? '<button class="btn sm" style="margin-left:auto" data-send=\'{"t":"rotate"}\'>↻ Trocar chapéus</button>' : ''}</div>
+      ${pickSelector()}${composer('Seu comentário, pensando com o seu chapéu…')}${toolsRowDiverge()}${groupedByParent()}${next}`;
+  }
+  if (r === 4) return `${info}${briefCard(false)}<div class="card"><h3>🎲 Analogia sorteada</h3><p style="font-size:18px;font-weight:900;color:var(--acc)">${esc(S.analogy)}</p>
+      <p class="mut small">Como o problema da persona se resolveria "${esc(S.analogy.toLowerCase())}"?</p></div>${toolsRowDiverge()}${slotsView()}${next}`;
+  return viewVoting();
+}
+
+function composer(ph) {
+  return `<div class="card"><textarea id="ideaText" data-keep placeholder="${esc(ph)}" maxlength="280"></textarea>
+    <div class="row end"><span class="mut small grow">Enter adiciona · Shift+Enter quebra linha</span><button class="btn primary" data-act="add-idea">Adicionar</button></div></div>`;
+}
+
+function listIdeas() {
+  const list = roomIdeas().slice().reverse();
+  return `<h4>Ideias do grupo (${list.length})</h4><div>${list.map((i) => ideaCard(i)).join('') || '<p class="mut">Nenhuma ideia ainda. Comecem!</p>'}</div>`;
+}
+
+function pickSelector() {
+  if (!S.picks.length) return '<div class="card">Nenhuma ideia ⭐ foi escolhida na Sala 1.</div>';
+  if (!S.picks.includes(ui.parent)) ui.parent = S.picks[0];
+  return `<div class="card"><b>Ideia em foco:</b><div class="pills">${S.picks.map((id) => `<button class="pill ${ui.parent === id ? 'on' : ''}" data-act="parent" data-id="${id}">${esc(ideaById(id)?.text || '')}</button>`).join('')}</div></div>`;
+}
+
+function lensSelector() {
+  return `<div class="card"><b>Lente SCAMPER:</b><div class="pills">${Object.entries(LENSES).map(([k, l]) => `<button class="pill lens ${ui.lens === k ? 'on' : ''}" data-act="lens" data-k="${k}">${k}<br><span class="small">${l.name}</span></button>`).join('')}</div>
+    <div class="mut small">${esc(LENSES[ui.lens].hint)}</div></div>`;
+}
+
+function groupedByParent() {
+  const list = roomIdeas();
+  return S.picks.map((id) => {
+    const items = list.filter((i) => i.parent === id).reverse();
+    return `<div class="group"><h4>↳ ${esc(ideaById(id)?.text || '')}</h4>${items.map((i) => ideaCard(i)).join('') || '<p class="mut small">Sem contribuições ainda.</p>'}</div>`;
+  }).join('');
+}
+
+function slotsView() {
+  const cells = Array.from({ length: 8 }, (_, n) => {
+    const idea = roomIdeas().find((i) => i.slot === n);
+    if (idea) { const m = member(idea.author); return `<div class="slot full" style="--c:${m?.color}"><span class="num">${n + 1}</span>${ideaCard(idea)}</div>`; }
+    return `<div class="slot"><span class="num">${n + 1}</span><textarea id="slot-${n}" data-keep placeholder="Esboço ${n + 1}…" maxlength="280"></textarea><button class="btn sm primary" data-act="add-slot" data-slot="${n}">Preencher</button></div>`;
+  });
+  return `<h4>Os 8 quadros (${roomIdeas().length}/8)</h4><div class="slots">${cells.join('')}</div>`;
+}
+
+// --- sala 5: votação ---
+function candidates() { return S.ideas.filter((i) => i.room < 5 && (i.source !== 'oracle' || i.curated)); }
+function viewVoting() {
+  const cur = canDo('Curador');
+  if (!S.votingOpen) {
+    if (!ui.finalSel) ui.finalSel = new Set();
+    const list = candidates();
+    return `<p class="mut small">${esc(ROOM_TEXT[5].diverge)}</p>${briefCard(false)}
+      <div class="card"><h3>🏁 Escolha de finalistas (${ui.finalSel.size}/5)</h3>
+      ${cur ? '<p class="mut small">Marque de 2 a 5 ideias para a votação.</p>' : `<p class="mut small">Aguardando o Curador (${esc(holder('Curador')?.name || '-')}) escolher os finalistas.</p>`}
+      ${list.map((i) => `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;color:var(--txt)"><input type="checkbox" data-final="${i.id}" style="width:auto;margin-top:4px" ${ui.finalSel.has(i.id) ? 'checked' : ''} ${cur ? '' : 'disabled'}> <span><span class="badge">Sala ${i.room}</span> ${esc(i.text)}</span></label>`).join('') || '<p class="mut">Nenhuma ideia disponível.</p>'}
+      ${cur ? `<div class="row end"><button class="btn primary" data-act="open-vote">Abrir votação</button></div>` : ''}</div>`;
+  }
+  const mine = S.votes[me.pid] || {};
+  const used = Object.values(mine).reduce((a, b) => a + b, 0);
+  const tot = (id) => Object.values(S.votes).reduce((a, v) => a + (v[id] || 0), 0);
+  const max = Math.max(1, ...S.finalists.map(tot));
+  return `<p class="mut small">Cada pessoa tem 3 pontos. Pontos usados por você: <b>${used}/3</b></p>
+    ${S.finalists.map((id, n) => { const i = ideaById(id); return `<div class="card"><b>#${n + 1}</b> ${esc(i?.text || '')}
+      <div class="vote"><button class="btn sm" data-act="vote" data-id="${id}" data-d="-1">−</button><span class="dots">${'●'.repeat(mine[id] || 0)}${'○'.repeat(Math.max(0, 3 - (mine[id] || 0)))}</span>
+      <button class="btn sm primary" data-act="vote" data-id="${id}" data-d="1">+</button>
+      <div class="vbar"><i style="width:${(tot(id) / max) * 100}%"></i></div><b>${tot(id)}</b></div></div>`; }).join('')}
+    ${facilBtn('Ir para a matriz ▶', { t: 'toOrganize' }, 'good')}`;
+}
+
+// --- organização ---
+function viewOrganize() {
+  const r = S.room, T = ROOM_TEXT[r];
+  const finish = `${facilBtn('Encerrar sala e ver pontos ▶', { t: 'finish' }, 'good')}`;
+  if (r === 5) return `<p class="mut small">${esc(T.organize)}</p>${matrixView()}${cardForm()}${checklist()}${finish}`;
+  const hint = `<p class="mut small">${esc(T.organize)}</p>`;
+  const top = r === 1 ? `<div class="card small"><b>⭐ Ideias escolhidas: ${S.picks.length}/3</b> <span class="mut">(Curador escolhe; elas seguem para as salas 2 e 3)</span></div>` : '';
+  const list = r === 2 || r === 3 ? groupedByParent() : `<div>${roomIdeas().slice().reverse().map((i) => ideaCard(i)).join('')}</div>`;
+  const tools = `<div class="row">${canDo('Provocador') ? '<button class="btn" data-send=\'{"t":"provoke"}\'>💡 Provocar</button>' : ''}</div>`;
+  return `${hint}${top}${tools}${list}${checklist()}${finish}`;
+}
+
+function matrixView() {
+  const cur = canDo('Curador');
+  const at = (impact, effort) => S.finalists.map((id, n) => ({ id, n })).filter(({ id }) => S.matrix[id]?.impact === impact && S.matrix[id]?.effort === effort).map(({ n }) => `<span class="dotn">${n + 1}</span>`).join('');
+  return `<div class="card"><h3>🧭 Matriz impacto x esforço</h3>
+    <div class="matrix"><div class="axis y">IMPACTO ↑</div><div class="q a">Fazer já (alto impacto, baixo esforço)<br>${at('alto', 'baixo')}</div><div class="q b">Planejar (alto impacto, alto esforço)<br>${at('alto', 'alto')}</div>
+    <div class="axis y"></div><div class="q c">Quick win (baixo impacto, baixo esforço)<br>${at('baixo', 'baixo')}</div><div class="q d">Descartar (baixo impacto, alto esforço)<br>${at('baixo', 'alto')}</div><div></div><div class="axis">esforço baixo</div><div class="axis">esforço alto</div></div>
+    ${S.finalists.map((id, n) => { const p = S.matrix[id] || {}; return `<div class="idea" style="--c:var(--acc)"><b>#${n + 1}</b> ${esc(ideaById(id)?.text || '')}
+      <div class="row"><select id="imp-${id}" data-mx="${id}" data-f="impact" style="width:auto" ${cur ? '' : 'disabled'}><option value="">Impacto…</option><option value="alto" ${p.impact === 'alto' ? 'selected' : ''}>Impacto alto</option><option value="baixo" ${p.impact === 'baixo' ? 'selected' : ''}>Impacto baixo</option></select>
+      <select id="eff-${id}" data-mx="${id}" data-f="effort" style="width:auto" ${cur ? '' : 'disabled'}><option value="">Esforço…</option><option value="baixo" ${p.effort === 'baixo' ? 'selected' : ''}>Esforço baixo</option><option value="alto" ${p.effort === 'alto' ? 'selected' : ''}>Esforço alto</option></select></div></div>`; }).join('')}</div>`;
+}
+
+function cardForm() {
+  const cur = canDo('Curador'), c = S.card;
+  const f = (k, label, ph, area) => `<label>${label}${area ? `<textarea id="card-${k}" data-card="${k}" ${cur ? '' : 'readonly'} placeholder="${esc(ph)}">${esc(c[k])}</textarea>` : `<input id="card-${k}" data-card="${k}" ${cur ? '' : 'readonly'} placeholder="${esc(ph)}" value="${esc(c[k])}">`}</label>`;
+  return `<div class="card"><h3>🃏 Cartão da ideia ${cur ? '' : '<span class="mut small">(o Curador preenche)</span>'}</h3>
+    ${f('problem', 'Problema', 'Qual dor da persona estamos resolvendo?')}${f('persona', 'Persona', 'Para quem?')}${f('solution', 'Solução', 'O que é a ideia?')}
+    ${f('diff', 'Diferencial', 'Por que é melhor que as alternativas?')}${f('test', 'Primeiro teste', 'Como testar em uma semana?')}${f('why', 'Por que esta ideia? (justificativa)', 'Dor da persona, esforço, primeiro teste…', true)}</div>`;
+}
+
+// --- resultado ---
+function viewResult() {
+  const sc = S.scores[S.room]; if (!sc) return '';
+  const crit = S.room === 5 ? CRIT5 : CRIT;
+  const max = S.room === 5 ? { card: 40, votes: 15, matrix: 15, why: 20, align: 10 } : { fluency: 20, flex: 20, orig: 20, elab: 20, adher: 20 };
+  const rows = Object.entries(crit).map(([k, [name, unit, tip]]) => {
+    const v = sc[k] ?? 0, mx = max[k];
+    return `<tr><td><b>${name}</b><div class="pbar"><i style="width:${(v / mx) * 100}%"></i></div></td><td>${v}/${mx}</td></tr>`;
+  }).join('');
+  const mods = [];
+  if (sc.balance) mods.push(['Equilíbrio entre membros', `+${sc.balance}`, 'pos']);
+  if (sc.time) mods.push(['Bônus de tempo', `+${sc.time}`, 'pos']);
+  if (sc.penJudge) mods.push(['Julgamentos na fase divergente', `−${sc.penJudge}`, 'neg']);
+  if (sc.penOracle) mods.push(['Uso do Oráculo', `−${sc.penOracle}`, 'neg']);
+  const worst = Object.keys(crit).map((k) => [k, (sc[k] ?? 0) / max[k]]).sort((a, b) => a[1] - b[1])[0];
+  const c = sc.counts;
+  const counts = S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
+  const stars = '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars);
+  let action;
+  if (sc.stars >= 1 || sc.passed) action = facilBtn(S.room === 5 ? 'Abrir o Cofre 🏆' : 'Subir de elevador ▶', { t: 'next' });
+  else action = `<div class="card"><b>0 estrela</b>: vocês precisam de pelo menos ${STAR_STEPS[0]} pts para subir.</div>${canDo('Facilitador') ? `<div class="row"><button class="btn primary grow" data-send='{"t":"repeat"}'>↻ Repetir a sala</button><button class="btn danger grow" data-send='{"t":"pass"}'>🎟️ Usar passe (−${PASS_COST} pts)</button></div>` : '<p class="mut">Aguardando o Facilitador decidir.</p>'}`;
+  return `<div class="card"><div class="bigstars">${stars}</div><div class="bigscore">${sc.total} / 100</div><p class="mut small" style="text-align:center">${counts}</p></div>
+    <div class="card"><table class="score">${rows}${mods.map(([l, v, c2]) => `<tr><td>${l}</td><td class="${c2}">${v}</td></tr>`).join('')}</table></div>
+    <div class="card brief"><b>💬 Para melhorar:</b> ${esc(crit[worst[0]][2])}</div>
+    ${sc.orig !== undefined && S.members.length >= 1 ? '<p class="mut small">Originalidade é comparada com as ideias das outras equipes da turma. O professor pode revisar.</p>' : ''}${action}`;
+}
+
+// --- final ---
+async function viewFinalData() {
+  try {
+    const r = await fetch(`/api/class/${encodeURIComponent(S.classCode)}/ranking`).then((x) => x.json());
+    const el = $('#rank'); if (el) el.innerHTML = r.teams.map((t, i) => `<tr><td>${i + 1}º</td><td>${esc(t.name)}${t.code === S.code ? ' ← vocês' : ''}</td><td>${t.total} pts</td></tr>`).join('');
+  } catch { /* ignorar */ }
+}
+function viewFinal() {
+  setTimeout(viewFinalData, 50);
+  const c = S.card;
+  const roomRows = [1, 2, 3, 4, 5].map((r) => { const sc = S.scores[r]; return `<tr><td>${r} · ${ROOMS[r].name}</td><td class="dots" style="font-size:14px">${sc ? '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars) : '-'}</td><td>${sc ? sc.total + (sc.passed ? ' (passe)' : '') : '-'}</td></tr>`; }).join('');
+  return `<div class="card"><div class="bigstars">🏆</div><div class="bigscore">${S.total} pts</div></div>
+    <div class="card brief"><h3>🃏 Ideia escolhida</h3><p><b>Problema:</b> ${esc(c.problem)}</p><p><b>Persona:</b> ${esc(c.persona)}</p><p><b>Solução:</b> ${esc(c.solution)}</p><p><b>Diferencial:</b> ${esc(c.diff)}</p><p><b>Primeiro teste:</b> ${esc(c.test)}</p><p><b>Por quê:</b> ${esc(c.why)}</p></div>
+    <div class="card"><h3>Pontos por sala</h3><table class="score">${roomRows}${S.passes ? `<tr><td colspan="2">Passes usados (${S.passes})</td><td class="neg">−${S.passes * PASS_COST}</td></tr>` : ''}</table></div>
+    <div class="card"><h3>🏅 Ranking da turma</h3><table class="score"><tbody id="rank"><tr><td colspan="3" class="mut">Carregando…</td></tr></tbody></table></div>
+    <div class="row"><button class="btn primary grow" data-act="copy-report">📋 Copiar relatório</button></div>`;
+}
+
+function reportText() {
+  const b = S.briefing, c = S.card;
+  const L = [`# Relatório do grupo ${S.name} (turma ${S.classCode})`, '', `**Briefing:** ${b.titulo}: ${b.persona}`, `**Dor:** ${b.dor}`, `**Restrição:** ${b.restricao}`, '', `**Pontuação total:** ${S.total}`, ''];
+  [1, 2, 3, 4, 5].forEach((r) => { const sc = S.scores[r]; L.push(`- Sala ${r} (${ROOMS[r].name}): ${sc ? `${sc.total} pts, ${sc.stars} estrela(s)${sc.passed ? ' [passe]' : ''}` : '-'}`); });
+  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', '## Ideias geradas');
+  [1, 2, 3, 4].forEach((r) => { L.push(`### Sala ${r} · ${ROOMS[r].name}`); roomIdeas(r).forEach((i) => L.push(`- ${i.text} (${nameOf(i.author)}${i.source === 'oracle' ? (i.curated ? ', Oráculo curada' : ', Oráculo') : ''})`)); });
+  return L.join('\n');
+}
+
+// ---------- eventos ----------
+let cardTimer = null;
+panel.addEventListener('click', (e) => {
+  const sendEl = e.target.closest('[data-send]');
+  if (sendEl) { send(JSON.parse(sendEl.dataset.send)); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.id ? +b.dataset.id : null;
+  switch (b.dataset.act) {
+    case 'add-idea': {
+      const ta = $('#ideaText'); const text = ta.value.trim(); if (!text) return;
+      const m = { t: 'idea', text };
+      if (S.room === 2) { m.lens = ui.lens; m.parent = ui.parent; }
+      if (S.room === 3) m.parent = ui.parent;
+      send(m); ta.value = ''; ta.focus(); break;
+    }
+    case 'add-slot': { const ta = $(`#slot-${b.dataset.slot}`); const text = ta.value.trim(); if (text) { send({ t: 'idea', text, slot: +b.dataset.slot }); ta.value = ''; } break; }
+    case 'parent': ui.parent = id; renderPanel(); break;
+    case 'lens': ui.lens = b.dataset.k; renderPanel(); break;
+    case 'oracle': send({ t: 'oracle', parent: ui.parent }); break;
+    case 'edit': ui.editing = id; renderPanel(); break;
+    case 'cancel-edit': ui.editing = null; renderPanel(); break;
+    case 'save-edit': send({ t: 'edit', id, text: $(`#edit-${id}`).value }); ui.editing = null; break;
+    case 'del': send({ t: 'del', id }); break;
+    case 'elab': ui.elab = id; renderPanel(); break;
+    case 'cancel-elab': ui.elab = null; renderPanel(); break;
+    case 'save-elab': send({ t: 'elab', id, who: $(`#el-who-${id}`).value, how: $(`#el-how-${id}`).value, diff: $(`#el-diff-${id}`).value }); ui.elab = null; break;
+    case 'pick': {
+      const set = new Set(S.picks); set.has(id) ? set.delete(id) : set.add(id);
+      send({ t: 'picks', ids: [...set] }); break;
+    }
+    case 'open-vote': send({ t: 'finalists', ids: [...(ui.finalSel || [])] }); break;
+    case 'vote': send({ t: 'vote', id, d: +b.dataset.d }); break;
+    case 'copy-report': navigator.clipboard?.writeText(reportText()).then(() => toast('Relatório copiado!')); break;
+  }
+});
+panel.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.tag) send({ t: 'tag', id: +t.dataset.tag, tag: t.value });
+  if (t.dataset.check !== undefined) send({ t: 'check', i: +t.dataset.check, v: t.checked });
+  if (t.dataset.final) { ui.finalSel = ui.finalSel || new Set(); t.checked ? ui.finalSel.add(+t.dataset.final) : ui.finalSel.delete(+t.dataset.final); renderPanel(); }
+  if (t.dataset.mx) {
+    const id = +t.dataset.mx, cur = S.matrix[id] || {};
+    const impact = t.dataset.f === 'impact' ? t.value : (cur.impact || $(`#imp-${id}`).value);
+    const effort = t.dataset.f === 'effort' ? t.value : (cur.effort || $(`#eff-${id}`).value);
+    if (impact && effort) send({ t: 'place', id, impact, effort });
+  }
+  if (t.id === 'judgeSel' && t.value) { send({ t: 'judge', target: t.value }); t.value = ''; }
+});
+panel.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.card) { clearTimeout(cardTimer); cardTimer = setTimeout(() => send({ t: 'card', [t.dataset.card]: t.value }), 500); }
+});
+panel.addEventListener('keydown', (e) => {
+  if (e.target.id === 'ideaText' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); panel.querySelector('[data-act="add-idea"]')?.click(); }
+});

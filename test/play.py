@@ -1,0 +1,131 @@
+"""Partida completa no navegador (2 jogadores): joga as 5 salas, chega ao Cofre e abre o painel do professor.
+Uso: python3 test/play.py   (com `npx wrangler dev --port 8787` rodando). Screenshots em /tmp/play."""
+import os, time, random, json, urllib.request
+from playwright.sync_api import sync_playwright
+
+BASE = 'http://127.0.0.1:8787'
+OUT = '/tmp/play'; os.makedirs(OUT, exist_ok=True)
+CODE = 'PLAY' + str(random.randint(1000, 9999))
+
+def post(path, body):
+    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode(), method='POST')
+    return json.loads(urllib.request.urlopen(req).read())
+post('/api/class/login', {'code': CODE, 'key': 'segredo'})
+
+errors = []
+def settle(t=0.5): time.sleep(t)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    def player(name):
+        ctx = b.new_context(viewport={'width': 1360, 'height': 800})
+        pg = ctx.new_page()
+        pg.on('console', lambda m: errors.append(f'[{name}] {m.text}') if m.type == 'error' and 'favicon' not in m.text else None)
+        pg.on('pageerror', lambda e: errors.append(f'[{name}] pageerror: {e}'))
+        pg.goto(BASE + '/?class=' + CODE)
+        pg.fill('#jTeam', 'Os Criativos'); pg.fill('#jName', name)
+        pg.click('#joinForm button[type=submit]')
+        pg.wait_for_selector('#panel .btn', timeout=8000)
+        return pg
+    A = player('Ana'); B = player('Bia'); P = [A, B]
+    settle(0.8)
+
+    def has(sel): return [pg for pg in P if pg.query_selector(sel)]
+    def click_any(text, shot=None):
+        for _ in range(20):
+            for pg in P:
+                btn = pg.query_selector(f'#panel button:has-text("{text}")')
+                if btn:
+                    btn.click(); settle(0.35); return pg
+            settle(0.25)
+        raise SystemExit(f'botão não encontrado: {text}')
+    def shot(name, pg=None): (pg or A).screenshot(path=f'{OUT}/{name}.png')
+    def add_ideas(texts):
+        for i, t in enumerate(texts):
+            pg = P[i % 2]; pg.fill('#ideaText', t); pg.press('#ideaText', 'Enter'); settle(0.2)
+
+    click_any('Entrar no elevador'); settle(1.0); shot('00_elevador'); settle(1.6)
+    # ---- Sala 1
+    click_any('Começar a fase')
+    add_ideas(['Cardápio fixo com número de pedido', 'Planilha simples com os pedidos da semana', 'Etiquetas de cor no WhatsApp Business',
+               'Dia fechado de encomendas até quinta', 'Clientes fiéis divulgam para vizinhos', 'Pagamento antecipado por Pix com QR code'])
+    A.click('#panel button:has-text("Oráculo")'); settle(0.4)
+    click_any('Ir para a organização'); settle(0.5)
+    cur = has('[data-tag]')[0]
+    for i in range(6):
+        loc = cur.locator('[data-tag]').nth(i)
+        loc.fill(['Processo', 'Tecnologia', 'Comunicação'][i % 3]); loc.blur(); settle(0.3)
+    for i in range(3):
+        cur.locator('#panel button:has-text("Escolher")').first.click(); settle(0.35)
+    esc = has('button:has-text("Detalhar")')[0]
+    esc.locator('#panel button:has-text("Detalhar")').first.click(); settle(0.4)
+    esc.locator('[id^=el-who-]').fill('Júlia e clientes'); esc.locator('[id^=el-how-]').fill('Cardápio com número do pedido'); esc.locator('[id^=el-diff-]').fill('Fim da conversa solta')
+    esc.click('button:has-text("Salvar detalhes")'); settle(0.5)
+    for i in range(3): cur.check(f'[data-check="{i}"]'); settle(0.25)
+    shot('01_sala1_organizacao', cur)
+    click_any('Encerrar sala'); settle(0.6); shot('02_sala1_resultado')
+    click_any('Subir de elevador'); settle(1.2); shot('03_subindo'); settle(1.4)
+    # ---- Sala 2
+    click_any('Começar a fase')
+    for i, (lens, txt) in enumerate([('S', 'Substituir a planilha por um formulário simples'), ('C', 'Combinar cardápio com lista de preços fixa'),
+                                     ('E', 'Eliminar a conversa solta e usar só formulário'), ('R', 'Reorganizar a semana com dia de encomenda')]):
+        pg = P[i % 2]; pg.click(f'.lens[data-k="{lens}"]'); settle(0.25)
+        pg.fill('#ideaText', txt); pg.press('#ideaText', 'Enter'); settle(0.3)
+    shot('04_sala2_scamper')
+    click_any('Ir para a organização'); click_any('Encerrar sala'); settle(0.5); shot('05_sala2_resultado')
+    click_any('Subir de elevador'); settle(3.0)
+    # ---- Sala 3
+    click_any('Começar a fase')
+    add_ideas(['Quais dados temos sobre quantos pedidos se perdem por semana?', 'Sinto alívio só de imaginar um cardápio organizado'])
+    click_any('Trocar chapéus')
+    add_ideas(['Risco: clientes antigos resistirem ao formulário novo', 'Benefício: Júlia ganha tempo para produzir mais doces'])
+    shot('06_sala3_chapeus')
+    click_any('Ir para a organização'); click_any('Encerrar sala'); settle(0.5); shot('07_sala3_resultado')
+    click_any('Subir de elevador'); settle(3.0)
+    # ---- Sala 4
+    click_any('Começar a fase')
+    for n in range(6):
+        pg = P[n % 2]; pg.fill(f'#slot-{n}', f'Esboço {n+1}: ideia de solução número {n+1} para a doceira'); pg.click(f'[data-act="add-slot"][data-slot="{n}"]'); settle(0.3)
+    shot('08_sala4_crazy8')
+    click_any('Ir para a organização')
+    cur = has('[data-tag]')[0]
+    for i in range(6):
+        loc = cur.locator('[data-tag]').nth(i)
+        loc.fill(['Processo', 'Serviço'][i % 2]); loc.blur(); settle(0.3)
+    click_any('Encerrar sala'); settle(0.5); shot('09_sala4_resultado')
+    click_any('Subir de elevador'); settle(3.0)
+    # ---- Sala 5
+    click_any('Começar a fase')
+    cur = has('[data-final]:not([disabled])')[0]
+    for i in range(3):
+        cur.locator('[data-final]').nth(i).check(); settle(0.3)
+    shot('10_sala5_finalistas', cur)
+    cur.click('button:has-text("Abrir votação")'); settle(0.5)
+    for pg in P:
+        pg.click('[data-act="vote"][data-d="1"] >> nth=0'); pg.click('[data-act="vote"][data-d="1"] >> nth=1'); settle(0.3)
+    shot('11_sala5_votacao')
+    click_any('Ir para a matriz'); settle(0.5)
+    cur = has('select[data-mx]:not([disabled])')[0]
+    n = cur.locator('select[data-mx]').count()
+    for i in range(0, n, 2):
+        cur.locator('select[data-mx]').nth(i).select_option('alto'); settle(0.4)
+        cur.locator('select[data-mx]').nth(i + 1).select_option('baixo' if i == 0 else 'alto'); settle(0.5)
+    for k, v in [('problem', 'Júlia perde pedidos em dezenas de conversas'), ('persona', 'Júlia, doceira de 41 anos'), ('solution', 'Cardápio fixo com formulário de encomenda'),
+                 ('diff', 'Custo zero e funciona no próprio celular'), ('test', 'Testar com 10 clientes fiéis por uma semana'),
+                 ('why', 'Resolve a dor principal com baixo esforço e pode ser testada ainda esta semana com clientes reais.')]:
+        cur.fill(f'#card-{k}', v); settle(0.7)
+    for i in range(3): cur.check(f'[data-check="{i}"]'); settle(0.25)
+    shot('12_sala5_matriz', cur)
+    click_any('Encerrar sala'); settle(0.5); shot('13_sala5_resultado')
+    click_any('Abrir o Cofre'); settle(2.5); shot('14_cofre')
+    A.evaluate('document.querySelector("#panel").scrollTop = 0'); settle(0.3); shot('15_cofre_painel')
+
+    prof = b.new_context(viewport={'width': 1300, 'height': 900}).new_page()
+    prof.on('pageerror', lambda e: errors.append(f'[prof] pageerror: {e}'))
+    prof.goto(BASE + '/professor.html'); prof.fill('#lc', CODE); prof.fill('#lk', 'segredo'); prof.click('#lf button[type=submit]')
+    prof.wait_for_selector('.team', timeout=8000); settle(0.6)
+    prof.click('details[data-team] summary'); settle(0.4)
+    prof.screenshot(path=f'{OUT}/16_professor.png')
+    b.close()
+print('Screenshots em', OUT)
+print('Erros no navegador:', errors or 'nenhum')

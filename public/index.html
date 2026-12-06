@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ideatório · Laboratório de Criatividade</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <section id="join" class="screen">
+    <div class="join-card">
+      <div class="logo">💡 Ideatório</div>
+      <p class="sub">Laboratório de Criatividade · Design Thinking</p>
+      <form id="joinForm" autocomplete="off">
+        <label>Código da turma
+          <input id="jClass" placeholder="ex.: 3SIA-2026" maxlength="24" required>
+        </label>
+        <label>Nome do grupo
+          <input id="jTeam" placeholder="ex.: Os Criativos" maxlength="32" required>
+        </label>
+        <label>Seu nome
+          <input id="jName" placeholder="ex.: Ana" maxlength="24" required>
+        </label>
+        <button class="btn primary big" type="submit">Entrar no prédio</button>
+        <p id="jErr" class="err" hidden></p>
+      </form>
+      <p class="hint">Vários alunos entram no <b>mesmo grupo</b> usando o mesmo código de turma e o mesmo nome de grupo.</p>
+      <p class="hint"><a href="/professor.html">Sou professor →</a></p>
+    </div>
+  </section>
+
+  <section id="game" class="screen" hidden>
+    <header id="top"></header>
+    <div id="conn" class="conn" hidden>Reconectando…</div>
+    <main>
+      <div id="stage"><canvas id="cv"></canvas></div>
+      <aside id="panel"></aside>
+    </main>
+    <div id="toasts"></div>
+  </section>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

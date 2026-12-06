@@ -1,0 +1,113 @@
+// Teste de ponta a ponta contra `wrangler dev` (porta 8787): professor + 2 grupos via WebSocket.
+// Uso: npx wrangler dev --port 8787  (em outro terminal)  e depois  node test/e2e.test.js
+import assert from 'node:assert/strict';
+
+const BASE = process.env.BASE || 'http://127.0.0.1:8787';
+const WS = BASE.replace('http', 'ws');
+const CODE = 'E2E' + Math.floor(Math.random() * 9000 + 1000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const post = (p, body) => fetch(BASE + p, { method: 'POST', body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+function client(url) {
+  const ws = new WebSocket(url);
+  const c = { ws, s: null, last: null, errors: [], cls: null };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'state') c.s = m.s;
+    if (m.t === 'error' || m.t === 'fatal') c.errors.push(m.error);
+    if (m.t === 'class') c.cls = m;
+  };
+  c.open = new Promise((res) => (ws.onopen = res));
+  c.send = (m) => ws.send(JSON.stringify(m));
+  return c;
+}
+
+// 1) professor cria a turma
+let r = await post('/api/class/login', { code: CODE, key: 'segredo' });
+assert.equal(r.status, 200); assert.ok(r.body.created);
+r = await post('/api/class/login', { code: CODE, key: 'errada' });
+assert.equal(r.status, 403);
+const info = await fetch(`${BASE}/api/class/${CODE}`).then((x) => x.json());
+assert.ok(info.exists);
+const none = await fetch(`${BASE}/api/class/NAOEXISTE`).then((x) => x.json());
+assert.equal(none.exists, false);
+
+const teacher = client(`${WS}/ws/class?class=${CODE}&key=segredo`);
+await teacher.open;
+teacher.send({ t: 'config', config: { briefingId: 'julia', timeScale: 0.2, oracle: true } });
+
+// 2) dois grupos
+const mk = (team, pid, name) => {
+  const c = client(`${WS}/ws/team?class=${CODE}&team=${encodeURIComponent(team)}&teamName=${encodeURIComponent(team)}`);
+  c.pid = pid;
+  c.open.then(() => c.send({ t: 'hello', pid, name }));
+  return c;
+};
+const a1 = mk('Os Criativos', 'pid-aaaaaaaa', 'Ana');
+const a2 = mk('Os Criativos', 'pid-bbbbbbbb', 'Bia');
+const b1 = mk('Time B', 'pid-cccccccc', 'Caio');
+await sleep(800);
+assert.equal(a1.s.members.length, 2);
+assert.equal(a1.s.briefing.id, 'julia');
+assert.equal(b1.s.members.length, 1);
+
+// quem é quem
+const fac = () => (a1.s.members[(0 + Math.max(0, a1.s.room - 1)) % 2].pid === a1.pid ? a1 : a2);
+a1.send({ t: 'start' }); await sleep(200);
+assert.equal(a1.s.room, 1); assert.equal(a2.s.room, 1);
+fac().send({ t: 'begin' }); await sleep(200);
+assert.equal(a1.s.phase, 'diverge');
+assert.ok(a1.s.timerTotal <= 70, 'fator de tempo aplicado: ' + a1.s.timerTotal);
+
+a1.send({ t: 'idea', text: 'Cardápio fixo com número de pedido' });
+a2.send({ t: 'idea', text: 'Planilha simples com os pedidos da semana' });
+a1.send({ t: 'oracle' });
+await sleep(300);
+assert.equal(a2.s.ideas.length, 5);
+assert.equal(a2.s.oracle[1], 1);
+
+// B repete uma ideia parecida -> originalidade
+b1.send({ t: 'start' }); await sleep(100); b1.send({ t: 'begin' }); await sleep(100);
+b1.send({ t: 'idea', text: 'Cardápio fixo com número do pedido' });
+await sleep(300);
+
+// ação sem permissão deve falhar
+const notFac = fac() === a1 ? a2 : a1;
+notFac.send({ t: 'toOrganize' }); await sleep(200);
+assert.ok(notFac.errors.length > 0, 'não-facilitador recebe erro');
+
+fac().send({ t: 'toOrganize' }); await sleep(200);
+assert.equal(a1.s.phase, 'organize');
+b1.send({ t: 'toOrganize' }); await sleep(100);
+
+// finish de B primeiro (compara com as ideias de A)
+const curB = b1;
+const idB = b1.s.ideas[0].id;
+b1.send({ t: 'picks', ids: [idB] }); await sleep(100);
+b1.send({ t: 'finish' }); await sleep(300);
+assert.equal(b1.s.phase, 'result');
+console.log('B sala 1:', b1.s.scores[1]);
+assert.equal(b1.s.scores[1].counts.originals, 0, 'ideia parecida com a do outro grupo não é original');
+
+// professor enxerga
+await sleep(300);
+assert.equal(teacher.cls.teams.length, 2);
+assert.equal(teacher.cls.config.briefingId, 'julia');
+console.log('Painel:', teacher.cls.teams.map((t) => `${t.name}: sala ${t.room} ${t.phase} ${t.total}pts, ${t.ideas.length} ideias`));
+
+// reconexão: mesmo pid volta e recebe estado
+a2.ws.close(); await sleep(200);
+const a2b = mk('Os Criativos', 'pid-bbbbbbbb', 'Bia');
+await sleep(500);
+assert.equal(a2b.s.members.length, 2);
+assert.equal(a2b.s.room, 1);
+
+// turma inexistente
+const bad = new WebSocket(`${WS}/ws/team?class=NAOEXISTE&team=x`);
+const code = await new Promise((res) => { bad.onerror = () => res('erro'); bad.onclose = () => res('fechou'); bad.onopen = () => res('abriu'); });
+assert.notEqual(code, 'abriu');
+
+console.log('OK: e2e validado (turma ' + CODE + ')');
+for (const c of [a1, a2b, b1, teacher]) c.ws.close();
+process.exit(0);
