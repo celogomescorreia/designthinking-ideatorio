@@ -121,6 +121,17 @@ assert.equal(a2b.s.members.length, 2);
 assert.equal(a2b.s.room, 1);
 assert.ok(a2b.s.emp.asked.length === 3, 'estado da imersão persiste');
 
+// professor zera um grupo: volta ao lobby, mantém integrantes, some o progresso do painel
+const tcode = teacher.cls.teams.find((x) => x.name === 'Os Criativos').code;
+teacher.send({ t: 'resetTeam', code: tcode }); await sleep(600);
+assert.equal(a1.s.phase, 'lobby'); assert.equal(a1.s.room, 0);
+assert.equal(a1.s.members.length, 2); assert.equal(a1.s.ideas.length, 0); assert.equal(a1.s.total, 0);
+const tr = teacher.cls.teams.find((x) => x.code === tcode);
+assert.equal(tr.room, 0); assert.equal(tr.ideas.length, 0); assert.equal(tr.members.length, 2);
+assert.equal(teacher.cls.teams.find((x) => x.name === 'Time B').room, 1, 'outro grupo não é afetado');
+a1.send({ t: 'start' }); await sleep(200);
+assert.equal(a1.s.room, 7, 'grupo zerado pode jogar de novo');
+
 // turma inexistente
 const bad = new WebSocket(`${WS}/ws/team?class=NAOEXISTE&team=x`);
 const code = await new Promise((res) => { bad.onerror = () => res('erro'); bad.onclose = () => res('fechou'); bad.onopen = () => res('abriu'); });

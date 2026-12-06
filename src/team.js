@@ -36,8 +36,24 @@ export class TeamRoom extends DurableObject {
     return this.cfg;
   }
 
+  // Zera o jogo do grupo (chamado só pela turma, a pedido do professor): volta ao lobby,
+  // mantendo o grupo, o briefing e os integrantes para os alunos continuarem conectados.
+  async resetGame() {
+    if (!this.s) return false;
+    const old = this.s;
+    this.s = newTeam({ classCode: old.classCode, code: old.code, name: old.name, briefingId: old.briefingId });
+    this.s.members = old.members.map((m) => ({ ...m }));
+    await this.persist();
+    this.push();
+    this.report();
+    return true;
+  }
+
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.hostname === 'team-internal' && url.pathname === '/reset' && req.method === 'POST') {
+      return new Response(JSON.stringify({ ok: await this.resetGame() }), { headers: { 'content-type': 'application/json' } });
+    }
     const classCode = url.searchParams.get('class');
     const code = url.searchParams.get('team');
     const cfg = await this.loadConfig(classCode);
