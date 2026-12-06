@@ -4,7 +4,8 @@ Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3
 
 | Sala | Técnica | Tópico da pauta |
 |---|---|---|
-| 1 · Tempestade | Brainstorming | Técnicas de criatividade, ideação |
+| 1 · Laboratório de Imersão | Entrevista simulada da persona + Mapa da Empatia, dores e ganhos, insight e "Como poderíamos…?" | Pesquisa, mapa da empatia e personas |
+| 2 · Tempestade | Brainstorming | Técnicas de criatividade, ideação |
 | 3 · Oficina SCAMPER | SCAMPER | Técnicas de criatividade |
 | 4 · Sala dos Chapéus | Seis Chapéus | Cocriação, avaliação de ideias |
 | 5 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
