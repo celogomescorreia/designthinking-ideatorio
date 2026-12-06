@@ -1,6 +1,6 @@
 # 💡 Ideatório · Laboratório de Criatividade
 
-Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 7 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
+Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 8 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
 
 | Sala | Técnica | Tópico da pauta |
 |---|---|---|
@@ -11,6 +11,7 @@ Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3
 | 5 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
 | 6 · Sala de Cocriação | Votação + matriz impacto x esforço + cartão da ideia | Cocriação, validação, do conceito ao projeto |
 | 7 · Laboratório de Protótipos | Protótipo barato + 3 personas simuladas por briefing (reação, entrevista, versão 2, aprendizados) | Prototipação e validação de ideias |
+| 8 · Escritório de Projetos | Project Model Canvas enxuto (8 blocos): justificativa, objetivo SMART, produto, stakeholders, entregas, riscos com resposta, marcos e custos; sugestões vindas das salas anteriores | Project Model Canvas: da solução ao projeto |
 
 O briefing (persona, dor, restrição) cobre pesquisa/personas; o **Oráculo** (IA simulada) cobre IA Generativa aplicada a Design Thinking.
 

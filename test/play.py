@@ -178,6 +178,33 @@ with sync_playwright() as p:
     esc.fill('#ln-why', 'A primeira versão exigia instalação e as personas rejeitaram.'); settle(0.8)
     shot('13e_sala6_aprendizados', esc)
     click_any('Encerrar sala'); settle(0.5); shot('13f_sala6_resultado')
+    click_any('Subir de elevador'); settle(3.0)
+    # ---- Sala 8 (Project Model Canvas)
+    click_any('Começar a fase')
+    def fill_as(sel, text):
+        pg = has(sel + ':not([readonly])')[0]; pg.fill(sel, text); settle(0.7)
+    pg = has('[data-act="pmc-sug"][data-k="just"]')
+    if pg: pg[0].click('[data-act="pmc-sug"][data-k="just"]'); settle(0.5)
+    else: fill_as('#pm-just', 'Júlia perde pedidos porque tudo fica espalhado em conversas e isso afeta sua renda.')
+    fill_as('#pm-goal', 'Até 60 dias, 30 clientes fazendo pedido pelo formulário, com zero pedidos perdidos.')
+    pg = has('[data-act="pmc-sug"][data-k="product"]')
+    if pg: pg[0].click('[data-act="pmc-sug"][data-k="product"]'); settle(0.5)
+    else: fill_as('#pm-product', 'Cardápio fixo com formulário de encomenda no celular.')
+    fill_as('#pm-stake', 'Júlia, clientes fiéis, feiras onde vende e quem entrega os pedidos.')
+    shot('17a_sala8_fundamentos')
+    click_any('Montar o plano'); settle(0.6)
+    for i, s in enumerate(['Cardápio fixo publicado', 'Formulário de pedido no ar', 'Primeira semana medida']):
+        fill_as(f'#pm-deliv-{i}', s)
+    for i, (r, a) in enumerate([('Clientes antigos resistirem ao formulário', 'Ajudar por WhatsApp nas duas primeiras semanas'), ('Esquecer de conferir pagamentos', 'Conferência fixa toda sexta-feira')]):
+        fill_as(f'#pm-r-{i}', r); fill_as(f'#pm-a-{i}', a)
+    for i, (w, q) in enumerate([('Cardápio no ar', 'semana 1'), ('Formulário testado', 'semana 3'), ('Avaliação', 'semana 8')]):
+        fill_as(f'#pm-w-{i}', w); fill_as(f'#pm-t-{i}', q)
+    fill_as('#pm-costItems', 'Domínio simples e tempo de configuração do formulário gratuito')
+    fill_as('#pm-costTotal', '250')
+    cur = has('[data-check="0"]:not([disabled])')[0]
+    for i in range(3): cur.check(f'[data-check="{i}"]'); settle(0.25)
+    shot('17b_sala8_plano', cur)
+    click_any('Encerrar sala'); settle(0.5); shot('17c_sala8_resultado')
     click_any('Abrir o Cofre'); settle(2.5); shot('14_cofre')
     A.evaluate('document.querySelector("#panel").scrollTop = 0'); settle(0.3); shot('15_cofre_painel')
 

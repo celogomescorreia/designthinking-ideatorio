@@ -3,7 +3,7 @@ import { ROOMS, HATS, HAT_KEYS, LENSES, ORDER, posOf, QUADS } from './shared.js'
 
 const TW = 64, TH = 32;
 const ROLE_EMOJI = { Facilitador: '⏱️', Escriba: '✍️', Provocador: '💡', Curador: '🗂️' };
-const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Protótipos', 'Imersão', 'Cofre'];
+const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Protótipos', 'Imersão', 'Projeto', 'Cofre'];
 
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const css = (a, al = 1) => `rgba(${a[0] | 0},${a[1] | 0},${a[2] | 0},${al})`;
@@ -294,6 +294,18 @@ export function createScene(canvas) {
         planeText(String(n + 1), 0, (y0 + y1) / 2, (zt + zb) / 2, 'y', 18, idea ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.45)');
       }
     }
+    if (room === 8) {
+      // Canvas na parede: 8 blocos que acendem quando preenchidos
+      const p = S.pmc, L = (v, n) => String(v || '').trim().length >= n;
+      const done = [L(p.just, 10), L(p.goal, 10), L(p.product, 10), L(p.stake, 10), p.deliv.every((x) => L(x, 5)), p.risks.some((x) => L(x.r, 5) && L(x.a, 5)), p.time.every((x) => L(x.what, 3)), L(p.costItems, 5)];
+      const names = ['JUSTIF.', 'OBJETIVO', 'PRODUTO', 'STAKEH.', 'ENTREGAS', 'RISCOS', 'PRAZO', 'CUSTOS'];
+      poly([P(0, 0.7, 126), P(0, 6.3, 126), P(0, 6.3, 36), P(0, 0.7, 36)], 'rgba(10,12,35,.55)', 'rgba(255,255,255,.4)', 1.5);
+      names.forEach((nm, n) => {
+        const y0 = 0.8 + (n % 4) * 1.36, z0 = 122 - Math.floor(n / 4) * 44;
+        poly([P(0, y0, z0), P(0, y0 + 1.28, z0), P(0, y0 + 1.28, z0 - 40), P(0, y0, z0 - 40)], done[n] ? 'rgba(255,146,43,.85)' : 'rgba(255,255,255,.09)', 'rgba(255,255,255,.3)');
+        planeText(nm, 0, y0 + 0.64, z0 - 20, 'y', 7, done[n] ? '#fff' : 'rgba(255,255,255,.6)', 'center', '800');
+      });
+    }
     if (room === 7) {
       // Mapa da Empatia na parede: 4 quadrantes e anotações como post-its
       poly([P(0, 0.9, 122), P(0, 6.1, 122), P(0, 6.1, 40), P(0, 0.9, 40)], 'rgba(10,12,35,.55)', 'rgba(255,255,255,.4)', 1.5);
@@ -359,8 +371,8 @@ export function createScene(canvas) {
   // ---------- prédio (hub) ----------
   function drawHub(t) {
     const LH = 64, L = ORDER.length + 2;
-    k = Math.min(W / 360, H / 860);
-    ox = W / 2 - 30 * k; oy = (H - 840 * k) / 2 + 635 * k;
+    k = Math.min(W / 360, H / 925);
+    ox = W / 2 - 30 * k; oy = (H - 905 * k) / 2 + 700 * k;
     // chão
     poly([P(-2.2, -2.2), P(7, -2.2), P(7, 7), P(-2.2, 7)], 'rgba(255,255,255,.06)');
     const target = S.phase === 'final' ? L - 1 : posOf(S.room);

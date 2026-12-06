@@ -181,6 +181,24 @@ must(who('Facilitador'), { t: 'finish' });
 console.log('Sala 6', s.scores[6]);
 assert.ok(s.scores[6].total >= 75 && s.scores[6].iter === 15);
 advanceRoom();
+assert.equal(s.room, 8); // Project Model Canvas é a última sala
+must(who('Facilitador'), { t: 'begin' });
+assert.equal(run(who('Facilitador'), { t: 'toOrganize' }).ok, false); // exige blocos básicos
+assert.equal(run(who('Curador') === who('Escriba') ? 'zzz' : who('Curador'), { t: 'pmc', just: 'x'.repeat(50) }).ok, false); // só o Escriba
+must(who('Escriba'), { t: 'pmc', just: 'Marina passa o plantão sem refeição saudável e isso afeta sua saúde e o cuidado com os pacientes.' });
+must(who('Escriba'), { t: 'pmc', goal: 'Até 90 dias, 20 enfermeiras do plantão noturno usando a geladeira comunitária, com 80% de satisfação.' });
+must(who('Escriba'), { t: 'pmc', product: `Geladeira comunitária no posto de enfermagem: ${s.card.solution}` });
+must(who('Curador'), { t: 'pmc', stake: 'Marina e colegas de plantão, coordenação de enfermagem e a nutrição do hospital.' });
+assert.equal(run(who('Curador'), { t: 'pmc', deliv: ['a', 'b', 'c'] }).ok, false); // plano só na fase 2
+must(who('Facilitador'), { t: 'toOrganize' });
+must(who('Curador'), { t: 'pmc', deliv: ['Mapear horários e preferências', 'Montar e abastecer a geladeira', 'Medir uso e satisfação'] });
+must(who('Provocador'), { t: 'pmc', risks: [{ r: 'A comida estragar por falta de controle', a: 'Etiqueta com data e responsável semanal' }, { r: 'Ninguém abastecer nos fins de semana', a: 'Escala de abastecimento combinada no grupo' }, { r: 'Falta de verba', a: '' }] });
+must(who('Facilitador'), { t: 'pmc', time: [{ what: 'Pesquisa', when: 'semana 1' }, { what: 'Montagem', when: 'semana 4' }, { what: 'Avaliação', when: 'semana 12' }], costItems: 'Geladeira usada, potes e etiquetas', costTotal: '1800' });
+[0, 1, 2].forEach((i) => must(who('Curador'), { t: 'check', i, v: true }));
+must(who('Facilitador'), { t: 'finish' });
+console.log('Sala 8', s.scores[8]);
+assert.ok(s.scores[8].total >= 85 && s.scores[8].smart === 15 && s.scores[8].risks === 10);
+advanceRoom();
 assert.equal(s.phase, 'final');
 console.log('TOTAL', totalScore(s));
 assert.ok(totalScore(s) > 0);

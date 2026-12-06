@@ -2,7 +2,7 @@
 import {
   ROLES, ROOMS, LENSES, HATS, HAT_KEYS, MEMBER_COLORS, MAX_MEMBERS,
   ORACLE_COST, PASS_COST, STAR_STEPS, BRIEFINGS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS,
-  ORDER, posOf, EMP_QUESTIONS, MIN_ASKED, QUADS,
+  ORDER, posOf, EMP_QUESTIONS, MIN_ASKED, QUADS, PMC_MARCOS, PMC_RISCOS,
 } from '../public/js/shared.js';
 import { ORACLE, PROVOCATIONS, ANALOGIES } from './oracle.js';
 import { PERSONAS, react, publicPersonas } from './personas.js';
@@ -49,9 +49,16 @@ export function newTeam({ classCode, code, name, briefingId }) {
     chars: [], version: 1, tests: {}, asked: {},
     learn: { learned: '', change: '', decision: '', why: '' },
     emp: freshEmp(),
+    pmc: freshPmc(),
   };
 }
 
+const freshPmc = () => ({
+  just: '', goal: '', product: '', stake: '', deliv: ['', '', ''],
+  risks: Array.from({ length: PMC_RISCOS }, () => ({ r: '', a: '' })),
+  time: Array.from({ length: PMC_MARCOS }, () => ({ what: '', when: '' })),
+  costItems: '', costTotal: '',
+});
 const freshEmp = () => ({ asked: [], notes: [], map: {}, pains: [], gains: [], need: '', insight: '', hmw: '' });
 const freshProto = () => ({
   proto: { name: '', fidelity: '', hypothesis: '', steps: ['', '', ''], metric: '' },
@@ -141,6 +148,7 @@ export function setOrig(s, ideaId, value) {
 }
 
 function scoreRoom(s, room, others, timeBonus) {
+  if (room === 8) return scorePmc(s, timeBonus);
   if (room === 7) return scoreEmpatia(s, timeBonus);
   if (room === 5) return scoreCocriacao(s, timeBonus);
   if (room === 6) return scoreProto(s, timeBonus);
@@ -216,6 +224,40 @@ function scoreCocriacao(s, timeBonus) {
     card: cardPts, votes: votePts, matrix: matrixPts, why: whyPts, align: alignPts, time, penOracle,
     total, stars: starsFor(total),
     counts: { finalists: s.finalists.length, placed, voters, checks },
+  };
+}
+
+// Project Model Canvas: preenchimento, objetivo SMART, riscos com resposta, plano e coerência com o jogo.
+const DEADLINE = /\b(dia|dias|semana|semanas|mes|meses|ate|prazo|trimestre|semestre|ano|anos)\b|\d{1,2}\/\d{1,2}/;
+function scorePmc(s, timeBonus) {
+  const p = s.pmc, L = (v, n) => filledLen(v, n);
+  const goalN = norm(p.goal);
+  const blocks = [
+    L(p.just, 40), L(p.goal, 30), L(p.product, 30), L(p.stake, 20),
+    p.deliv.every((x) => L(x, 8)),
+    p.risks.filter((x) => L(x.r, 10)).length >= 2,
+    p.time.every((x) => L(x.what, 5) && L(x.when, 3)),
+    L(p.costItems, 10) && Number(String(p.costTotal).replace(/\D/g, '')) > 0,
+  ];
+  const filled = blocks.filter(Boolean).length;
+  const fillPts = Math.round((filled / blocks.length) * 30);
+  const smartPts = (/\d/.test(goalN) ? 5 : 0) + (DEADLINE.test(goalN) ? 5 : 0) + (L(p.goal, 40) ? 5 : 0);
+  const riskDone = p.risks.filter((x) => L(x.r, 10) && L(x.a, 10)).length;
+  const riskPts = riskDone * 5;
+  const costOk = Number(String(p.costTotal).replace(/\D/g, '')) > 0;
+  const whenOk = p.time.every((x) => L(x.when, 3));
+  const planPts = (costOk ? 5 : 0) + (whenOk ? 5 : 0);
+  const overlap = (a, b) => { const x = tokens(a), y = tokens(b); return [...x].some((w) => y.has(w)); };
+  const cohPts = (overlap(p.product, s.card.solution) ? 5 : 0)
+    + (overlap(p.just, `${s.emp.insight} ${s.emp.need} ${s.emp.hmw} ${s.card.problem}`) ? 5 : 0)
+    + (overlap(p.stake, `${s.card.persona} ${BRIEFINGS.find((b) => b.id === s.briefingId)?.persona || ''}`) ? 5 : 0);
+  const checks = (s.check[8] || []).filter(Boolean).length;
+  const alignPts = [0, 4, 7, 10][checks] ?? 0;
+  const time = timeBonus ? 5 : 0;
+  const total = clamp(fillPts + smartPts + riskPts + planPts + cohPts + alignPts + time, 0, 100);
+  return {
+    fill: fillPts, smart: smartPts, risks: riskPts, plan: planPts, coh: cohPts, align: alignPts, time, penOracle: 0, total, stars: starsFor(total),
+    counts: { filled, blocks: blocks.length, riskDone, checks },
   };
 }
 
@@ -299,6 +341,7 @@ function resetRoom(s, room) {
   }
   if (room === 6) Object.assign(s, freshProto());
   if (room === 7) s.emp = freshEmp();
+  if (room === 8) s.pmc = freshPmc();
   s.phase = 'intro';
   s.timerEnd = 0;
 }
@@ -396,7 +439,7 @@ const A = {
   },
 
   check(s, me, m, ctx) {
-    if (s.phase !== 'organize' || s.room < 1 || s.room > 5) return err('Não é possível agora.');
+    if (s.phase !== 'organize' || ![1, 2, 3, 4, 5, 8].includes(s.room)) return err('Não é possível agora.');
     if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador faz a autoavaliação.');
     const i = +m.i;
     if (!(i >= 0 && i < 3)) return err('Item inválido.');
@@ -464,6 +507,7 @@ const A = {
       if (!filledLen(s.proto.name, 3)) return err('Dê um nome ao protótipo antes de validar.');
       if (!s.chars.length) return err('O Curador precisa marcar as características do protótipo.');
     }
+    if (s.room === 8 && !(filledLen(s.pmc.just, 10) && filledLen(s.pmc.goal, 10) && filledLen(s.pmc.product, 10))) return err('Preencham pelo menos a justificativa, o objetivo e o produto antes de montar o plano.');
     if (s.room === 7 && s.emp.asked.length < MIN_ASKED) return err(`Façam pelo menos ${MIN_ASKED} perguntas à persona antes de montar o mapa.`);
     s.phase = 'organize';
     startTimer(s, ctx, ROOMS[s.room].organize);
@@ -565,6 +609,36 @@ const A = {
     if (s.emp.asked.includes(m.q)) return err('Vocês já fizeram esta pergunta.');
     s.emp.asked.push(m.q);
     for (const n of notesFor(s.briefingId, m.q)) s.emp.notes.push({ id: n.id, q: n.q, text: n.text });
+    return ok;
+  },
+
+  // Sala 8: cada bloco tem um responsável (papel). Campos de plano só na segunda fase.
+  pmc(s, me, m, ctx) {
+    if (s.room !== 8 || !['diverge', 'organize'].includes(s.phase)) return err('O canvas é preenchido na sala do Project Model Canvas.');
+    const p = s.pmc, org = s.phase === 'organize';
+    const gate = (role, plan = false) => {
+      if (plan && !org) return 'Esta parte do canvas abre na segunda fase.';
+      if (!can(s, me.pid, role, ctx)) return `Só o ${role} edita este bloco.`;
+      return '';
+    };
+    const checks = [
+      ['just', 'Escriba'], ['goal', 'Escriba'], ['product', 'Escriba'], ['stake', 'Curador'], ['deliv', 'Curador', true],
+      ['risks', 'Provocador', true], ['time', 'Facilitador', true], ['costItems', 'Facilitador', true], ['costTotal', 'Facilitador', true],
+    ];
+    for (const [k, role, plan] of checks) {
+      if (m[k] === undefined) continue;
+      const e = gate(role, plan);
+      if (e) return err(e);
+    }
+    if (typeof m.just === 'string') p.just = block(m.just, 400);
+    if (typeof m.goal === 'string') p.goal = line(m.goal, 300);
+    if (typeof m.product === 'string') p.product = block(m.product, 400);
+    if (typeof m.stake === 'string') p.stake = block(m.stake, 300);
+    if (Array.isArray(m.deliv)) p.deliv = [0, 1, 2].map((i) => line(m.deliv[i], 160));
+    if (Array.isArray(m.risks)) p.risks = Array.from({ length: PMC_RISCOS }, (_, i) => ({ r: line(m.risks[i]?.r, 200), a: line(m.risks[i]?.a, 200) }));
+    if (Array.isArray(m.time)) p.time = Array.from({ length: PMC_MARCOS }, (_, i) => ({ what: line(m.time[i]?.what, 120), when: line(m.time[i]?.when, 40) }));
+    if (typeof m.costItems === 'string') p.costItems = block(m.costItems, 300);
+    if (typeof m.costTotal === 'string') p.costTotal = line(m.costTotal, 20);
     return ok;
   },
 
@@ -687,6 +761,7 @@ export function summary(s, online) {
     proto: s.proto.name ? { ...s.proto, chars: s.chars, version: s.version } : null,
     learn: s.proto.name ? s.learn : null,
     emp: s.emp.asked.length ? { ...s.emp, notes: s.emp.notes } : null,
+    pmc: s.pmc.just || s.pmc.goal ? s.pmc : null,
     tests: s.proto.name ? Object.fromEntries(Object.entries(s.tests).map(([v, o]) => [v, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.r]))])) : null,
   };
 }

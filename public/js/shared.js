@@ -14,9 +14,9 @@ export const MEMBER_COLORS = ['#ff6b6b', '#4dabf7', '#ffd43b', '#51cf66', '#cc5d
 
 export const MAX_MEMBERS = 8;
 // Ordem das salas no prédio (os ids ficam estáveis; a Imersão, id 7, é a primeira).
-export const ORDER = [7, 1, 2, 3, 4, 5, 6];
-export const LAST_ROOM = 6; // id da última sala jogável
-export const FINAL_ROOM = 8; // Cofre
+export const ORDER = [7, 1, 2, 3, 4, 5, 6, 8];
+export const LAST_ROOM = 8; // id da última sala jogável
+export const FINAL_ROOM = 9; // Cofre
 export const posOf = (room) => (room === FINAL_ROOM ? ORDER.length + 1 : room === 0 ? 0 : ORDER.indexOf(room) + 1);
 export const ORACLE_COST = 10; // pontos por uso do Oráculo
 export const PASS_COST = 15; // pontos por "passe" de elevador
@@ -32,7 +32,12 @@ export const ROOMS = [
   { id: 5, name: 'Sala de Cocriação', tech: 'Votação por pontos + matriz impacto x esforço', color: '#40c057', diverge: 240, organize: 360 },
   { id: 6, name: 'Laboratório de Protótipos', tech: 'Prototipação e validação com usuários', color: '#7950f2', diverge: 480, organize: 480 },
   { id: 7, name: 'Laboratório de Imersão', tech: 'Pesquisa, entrevista e Mapa da Empatia', color: '#15aabf', diverge: 360, organize: 420 },
+  { id: 8, name: 'Escritório de Projetos', tech: 'Project Model Canvas (versão enxuta)', color: '#e8590c', diverge: 420, organize: 540 },
 ];
+
+// Sala 8: marcos e riscos do Project Model Canvas.
+export const PMC_MARCOS = 3;
+export const PMC_RISCOS = 3;
 
 // Sala de Imersão: perguntas da entrevista e quadrantes do Mapa da Empatia.
 export const EMP_QUESTIONS = [
@@ -103,6 +108,11 @@ export const CHECKS = {
     'As ideias resolvem a dor principal da persona?',
     'As ideias respeitam a restrição do briefing?',
     'Há pelo menos uma ideia com um diferencial claro?',
+  ],
+  8: [
+    'O objetivo é mensurável e tem prazo?',
+    'Os riscos têm uma ação de resposta combinada?',
+    'O projeto cabe no custo e no prazo que vocês escreveram?',
   ],
   5: [
     'A ideia escolhida resolve a dor principal da persona?',

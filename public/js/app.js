@@ -1,5 +1,5 @@
 import { createScene } from './scene.js';
-import { ROOMS, ROLES, ROLE_INFO, LENSES, HATS, HAT_KEYS, THEME_SUGGESTIONS, CHECKS, ORACLE_COST, PASS_COST, STAR_STEPS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS, ORDER, posOf, EMP_QUESTIONS, QUADS, MIN_ASKED } from './shared.js';
+import { ROOMS, ROLES, ROLE_INFO, LENSES, HATS, HAT_KEYS, THEME_SUGGESTIONS, CHECKS, ORACLE_COST, PASS_COST, STAR_STEPS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS, ORDER, posOf, EMP_QUESTIONS, QUADS, MIN_ASKED, PMC_MARCOS, PMC_RISCOS } from './shared.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,6 +42,13 @@ const ROOM_TEXT = {
   },
 };
 
+ROOM_TEXT[8] = {
+  resumo: 'Project Model Canvas: transformar a solução validada em um projeto que dá para executar, com objetivo, entregas, riscos, prazo e custo.',
+  regras: ['Fundamentos: justificativa, objetivo SMART, produto e stakeholders.', 'Plano: 3 entregas, riscos com ação de resposta, 3 marcos de prazo e custos.', 'Cada bloco tem um responsável (papel). Os demais comentam em voz alta.', 'O jogo sugere textos com base nas salas anteriores: aceitem ou reescrevam.', 'Objetivo SMART é específico, mensurável, atingível, relevante e com prazo.'],
+  diverge: 'Fundamentos: Escriba (justificativa, objetivo, produto) e Curador (stakeholders). Usem as sugestões se ajudarem.',
+  organize: 'Plano: Curador (entregas), Provocador (riscos), Facilitador (marcos e custos). Depois, autoavaliação.',
+};
+
 ROOM_TEXT[7] = {
   resumo: 'Imersão: antes de criar, entender a pessoa. Vocês entrevistam a persona do briefing e montam o Mapa da Empatia.',
   regras: ['Provocador: escolha as perguntas da entrevista. Cada resposta rende 2 anotações de campo.', 'Façam pelo menos 3 perguntas, de preferência todas as 6.', 'Escriba: posicione cada anotação em Diz, Pensa, Faz ou Sente.', 'Curador: escolha até 3 dores e 3 ganhos da persona.', 'Escriba: escreva o insight e a pergunta "Como poderíamos…?" que guiará as próximas salas.'],
@@ -69,6 +76,14 @@ const CRIT6 = {
   accept: ['Aceitação das personas', 'reações positivas', 'Ouçam as objeções: elas dizem quais características faltam ou atrapalham.'],
   iter: ['Iteração', 'melhora entre versões', 'Quando alguém não aprova, criem a versão 2 e mostrem que aprenderam com o teste.'],
   learn: ['Aprendizados', 'campos registrados', 'Registrem o que aprenderam, o que muda e justifiquem a decisão de persistir, pivotar ou parar.'],
+};
+const CRIT8 = {
+  fill: ['Canvas preenchido', 'blocos completos', 'Preencham os 8 blocos com detalhe suficiente: frases curtas demais não bastam.'],
+  smart: ['Objetivo SMART', 'critérios atendidos', 'Escrevam um objetivo com número, prazo e detalhe: "Até 90 dias, 20 pessoas usando…".'],
+  risks: ['Riscos com resposta', 'riscos com ação combinada', 'Cada risco precisa de uma ação de resposta: o que faremos se acontecer?'],
+  plan: ['Plano', 'custo e prazos definidos', 'Informem o custo total em números e um prazo para cada marco.'],
+  coh: ['Coerência com o jogo', 'ligações com as salas anteriores', 'O projeto deve falar do mesmo produto, da mesma dor e da mesma persona do jogo.'],
+  align: ['Autoavaliação', 'itens marcados', 'Revisem o canvas com honestidade antes de encerrar.'],
 };
 const CRIT7 = {
   ask: ['Entrevista', 'perguntas feitas', 'Façam as 6 perguntas: cada uma revela um lado diferente da persona.'],
@@ -292,7 +307,7 @@ function facilBtn(label, msg, cls_ = 'primary') {
 // ---------- painel por fase ----------
 function buildPanel() {
   const R = ROOMS[S.room];
-  const phaseName = { lobby: 'Lobby', intro: 'Chegada', diverge: S.room === 5 ? 'Votação' : S.room === 6 ? 'Prototipar' : S.room === 7 ? 'Entrevista' : 'Fase divergente', organize: S.room === 5 ? 'Matriz e cartão' : S.room === 6 ? 'Validar' : S.room === 7 ? 'Mapa da Empatia' : 'Organização', result: 'Resultado', final: 'Cofre' }[S.phase];
+  const phaseName = { lobby: 'Lobby', intro: 'Chegada', diverge: S.room === 5 ? 'Votação' : S.room === 6 ? 'Prototipar' : S.room === 7 ? 'Entrevista' : S.room === 8 ? 'Fundamentos' : 'Fase divergente', organize: S.room === 5 ? 'Matriz e cartão' : S.room === 6 ? 'Validar' : S.room === 7 ? 'Mapa da Empatia' : S.room === 8 ? 'Plano do projeto' : 'Organização', result: 'Resultado', final: 'Cofre' }[S.phase];
   const head = `<div class="ph"><span class="chip room">${ORDER.includes(S.room) ? `Sala ${posOf(S.room)} · ${R.name}` : S.room === FINAL_ROOM ? 'Cofre 🏆' : 'Lobby'}</span><span class="chip">${phaseName}</span>
     <span class="timer" id="timerTxt"></span></div>${['diverge', 'organize'].includes(S.phase) ? '<div class="tbar"><i id="tbar"></i></div>' : ''}`;
   const prov = S.provocation && ['diverge', 'organize'].includes(S.phase) ? `<div class="prov">💡 ${esc(S.provocation.by)} provoca: ${esc(S.provocation.text)}</div>` : '';
@@ -342,6 +357,7 @@ function viewDiverge() {
   }
   if (r === 4) return `${info}${briefCard(false)}<div class="card"><h3>🎲 Analogia sorteada</h3><p style="font-size:18px;font-weight:900;color:var(--acc)">${esc(S.analogy)}</p>
       <p class="mut small">Como o problema da persona se resolveria "${esc(S.analogy.toLowerCase())}"?</p></div>${toolsRowDiverge()}${slotsView()}${next}`;
+  if (r === 8) return viewPmc();
   if (r === 7) return viewInterview();
   if (r === 6) return viewProto();
   return viewVoting();
@@ -408,6 +424,50 @@ function viewVoting() {
       <button class="btn sm primary" data-act="vote" data-id="${id}" data-d="1">+</button>
       <div class="vbar"><i style="width:${(tot(id) / max) * 100}%"></i></div><b>${tot(id)}</b></div></div>`; }).join('')}
     ${facilBtn('Ir para a matriz ▶', { t: 'toOrganize' }, 'good')}`;
+}
+
+// --- sala 8: Project Model Canvas ---
+function pmcSug() {
+  const p = S.pmc, e = S.emp;
+  const T = S.tests[S.version] || {};
+  const objections = S.personas.map((x) => (T[x.id] && T[x.id].r !== 'ok' ? T[x.id].lines[0] : '')).filter(Boolean);
+  return {
+    just: e.insight || (S.card.problem ? `${S.card.problem}. ${e.need || ''}`.trim() : ''),
+    product: [S.card.solution, S.proto.name ? `(protótipo testado: ${S.proto.name})` : ''].filter(Boolean).join(' '),
+    stake: [S.card.persona || S.briefing.persona, ...S.personas.map((x) => x.name)].filter(Boolean).join(', '),
+    deliv: S.proto.steps.filter(Boolean).slice(0, 3),
+    risks: objections.slice(0, 3).map((o) => ({ r: o.replace(/[“”"]/g, ''), a: '' })),
+  };
+}
+function pmcField(label, key, hint, role, o = {}) {
+  const w = canDo(role), v = S.pmc[key], sug = pmcSug()[key];
+  const tag = `<span class="mut small">(${role}${w ? '' : ': só leitura'})</span>`;
+  const input = o.line ? `<input id="pm-${key}" data-pmc="${key}" ${w ? '' : 'readonly'} value="${esc(v)}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''}>` : `<textarea id="pm-${key}" data-pmc="${key}" ${w ? '' : 'readonly'}>${esc(v)}</textarea>`;
+  const btn = w && sug && !v ? `<button class="btn sm" data-act="pmc-sug" data-k="${key}">💡 Usar sugestão do jogo</button>` : '';
+  return `<div class="card"><h3>${label} ${tag}</h3><p class="mut small">${esc(hint)}</p>${input}${btn}</div>`;
+}
+function viewPmc() {
+  const org = S.phase === 'organize', p = S.pmc, sug = pmcSug();
+  const base = `${pmcField('📌 Justificativa', 'just', 'Por que este projeto existe? Qual dor e qual insight o justificam?', 'Escriba')}
+    ${pmcField('🎯 Objetivo SMART', 'goal', 'Específico, mensurável, atingível, relevante e com prazo. Ex.: "Até 90 dias, 20 pessoas usando a solução, com 80% de satisfação."', 'Escriba', { line: true })}
+    ${pmcField('📦 Produto', 'product', 'O que será entregue ao usuário, em uma frase clara?', 'Escriba')}
+    ${pmcField('🤝 Stakeholders', 'stake', 'Quem é afetado ou precisa participar? Persona, parceiros, quem decide.', 'Curador')}`;
+  if (!org) return `<p class="mut small">${esc(ROOM_TEXT[8].diverge)}</p>${base}${facilBtn('Montar o plano do projeto ▶', { t: 'toOrganize' }, 'good')}`;
+  const cur = canDo('Curador'), pro = canDo('Provocador'), fac = canDo('Facilitador');
+  const deliv = `<div class="card"><h3>📬 Entregas (3) <span class="mut small">(Curador${cur ? '' : ': só leitura'})</span></h3><p class="mut small">O que precisa ficar pronto para o produto existir?</p>
+    ${[0, 1, 2].map((i) => `<input id="pm-deliv-${i}" data-pmcarr="deliv" ${cur ? '' : 'readonly'} maxlength="160" placeholder="Entrega ${i + 1}" value="${esc(p.deliv[i])}">`).join('')}
+    ${cur && sug.deliv.length && !p.deliv.some(Boolean) ? '<button class="btn sm" data-act="pmc-sug" data-k="deliv">💡 Usar os passos do protótipo</button>' : ''}</div>`;
+  const risks = `<div class="card"><h3>⚠️ Riscos e respostas <span class="mut small">(Provocador${pro ? '' : ': só leitura'})</span></h3><p class="mut small">O que pode dar errado? E o que faremos se acontecer?</p>
+    ${Array.from({ length: PMC_RISCOS }, (_, i) => `<label>Risco ${i + 1}<input id="pm-r-${i}" data-pmcarr="risks" ${pro ? '' : 'readonly'} maxlength="200" value="${esc(p.risks[i].r)}"></label><label>Ação de resposta<input id="pm-a-${i}" data-pmcarr="risks" ${pro ? '' : 'readonly'} maxlength="200" value="${esc(p.risks[i].a)}"></label>`).join('')}
+    ${pro && sug.risks.length && !p.risks.some((x) => x.r) ? '<button class="btn sm" data-act="pmc-sug" data-k="risks">💡 Usar objeções das personas</button>' : ''}</div>`;
+  const time = `<div class="card"><h3>🗓️ Marcos do prazo <span class="mut small">(Facilitador${fac ? '' : ': só leitura'})</span></h3>
+    ${Array.from({ length: PMC_MARCOS }, (_, i) => `<div class="row"><input id="pm-w-${i}" data-pmcarr="time" ${fac ? '' : 'readonly'} maxlength="120" placeholder="Marco ${i + 1}" value="${esc(p.time[i].what)}" style="flex:2"><input id="pm-t-${i}" data-pmcarr="time" ${fac ? '' : 'readonly'} maxlength="40" placeholder="Quando (ex.: semana 4)" value="${esc(p.time[i].when)}" style="flex:1"></div>`).join('')}</div>`;
+  const cost = `<div class="card"><h3>💰 Custos <span class="mut small">(Facilitador${fac ? '' : ': só leitura'})</span></h3>
+    <label>O que gera custo?<textarea id="pm-costItems" data-pmc="costItems" ${fac ? '' : 'readonly'}>${esc(p.costItems)}</textarea></label>
+    <label>Custo total estimado (R$)<input id="pm-costTotal" data-pmc="costTotal" inputmode="numeric" ${fac ? '' : 'readonly'} maxlength="20" value="${esc(p.costTotal)}"></label></div>`;
+  return `<p class="mut small">${esc(ROOM_TEXT[8].organize)}</p>
+    <details class="card"><summary>📋 Fundamentos do projeto</summary><p><b>Justificativa:</b> ${esc(p.just)}</p><p><b>Objetivo:</b> ${esc(p.goal)}</p><p><b>Produto:</b> ${esc(p.product)}</p><p><b>Stakeholders:</b> ${esc(p.stake)}</p></details>
+    ${deliv}${risks}${time}${cost}${checklist()}${facilBtn('Encerrar sala e ver pontos ▶', { t: 'finish' }, 'good')}`;
 }
 
 // --- sala 7: imersão ---
@@ -515,6 +575,7 @@ function viewValidate() {
 function viewOrganize() {
   const r = S.room, T = ROOM_TEXT[r];
   const finish = `${facilBtn('Encerrar sala e ver pontos ▶', { t: 'finish' }, 'good')}`;
+  if (r === 8) return viewPmc();
   if (r === 7) return viewMap();
   if (r === 6) return viewValidate();
   if (r === 5) return `<p class="mut small">${esc(T.organize)}</p>${matrixView()}${cardForm()}${checklist()}${finish}`;
@@ -547,8 +608,8 @@ function cardForm() {
 // --- resultado ---
 function viewResult() {
   const sc = S.scores[S.room]; if (!sc) return '';
-  const crit = { 5: CRIT5, 6: CRIT6, 7: CRIT7 }[S.room] || CRIT;
-  const max = { 5: { card: 40, votes: 15, matrix: 15, why: 20, align: 10 }, 6: { proto: 25, test: 25, accept: 20, iter: 15, learn: 15 }, 7: { ask: 25, map: 25, mark: 20, insight: 25 } }[S.room] || { fluency: 20, flex: 20, orig: 20, elab: 20, adher: 20 };
+  const crit = { 5: CRIT5, 6: CRIT6, 7: CRIT7, 8: CRIT8 }[S.room] || CRIT;
+  const max = { 5: { card: 40, votes: 15, matrix: 15, why: 20, align: 10 }, 6: { proto: 25, test: 25, accept: 20, iter: 15, learn: 15 }, 7: { ask: 25, map: 25, mark: 20, insight: 25 }, 8: { fill: 30, smart: 15, risks: 15, plan: 10, coh: 15, align: 10 } }[S.room] || { fluency: 20, flex: 20, orig: 20, elab: 20, adher: 20 };
   const rows = Object.entries(crit).map(([k, [name, unit, tip]]) => {
     const v = sc[k] ?? 0, mx = max[k];
     return `<tr><td><b>${name}</b><div class="pbar"><i style="width:${(v / mx) * 100}%"></i></div></td><td>${v}/${mx}</td></tr>`;
@@ -560,7 +621,7 @@ function viewResult() {
   if (sc.penOracle) mods.push(['Uso do Oráculo', `−${sc.penOracle}`, 'neg']);
   const worst = Object.keys(crit).map((k) => [k, (sc[k] ?? 0) / max[k]]).sort((a, b) => a[1] - b[1])[0];
   const c = sc.counts;
-  const counts = S.room === 7 ? `${c.asked}/6 perguntas · ${c.right}/${c.notes} anotações no quadrante certo · ${c.good} acertos e ${c.bad} erros em dores e ganhos` : S.room === 6 ? `${c.tested}/${c.personas} personas testadas · ${c.asked} entrevistadas · aceitação ${c.acceptance}% · versão ${c.version}` : S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
+  const counts = S.room === 8 ? `${c.filled}/${c.blocks} blocos completos · ${c.riskDone}/3 riscos com resposta · ${c.checks}/3 itens da autoavaliação` : S.room === 7 ? `${c.asked}/6 perguntas · ${c.right}/${c.notes} anotações no quadrante certo · ${c.good} acertos e ${c.bad} erros em dores e ganhos` : S.room === 6 ? `${c.tested}/${c.personas} personas testadas · ${c.asked} entrevistadas · aceitação ${c.acceptance}% · versão ${c.version}` : S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
   const stars = '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars);
   let action;
   if (sc.stars >= 1 || sc.passed) action = facilBtn(S.room === LAST_ROOM ? 'Abrir o Cofre 🏆' : 'Subir de elevador ▶', { t: 'next' });
@@ -593,7 +654,7 @@ function reportText() {
   const b = S.briefing, c = S.card;
   const L = [`# Relatório do grupo ${S.name} (turma ${S.classCode})`, '', `**Briefing:** ${b.titulo}: ${b.persona}`, `**Dor:** ${b.dor}`, `**Restrição:** ${b.restricao}`, '', `**Pontuação total:** ${S.total}`, ''];
   ORDER.forEach((r) => { const sc = S.scores[r]; L.push(`- Sala ${posOf(r)} (${ROOMS[r].name}): ${sc ? `${sc.total} pts, ${sc.stars} estrela(s)${sc.passed ? ' [passe]' : ''}` : '-'}`); });
-  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', ...(S.emp.asked.length ? ['## Imersão e Mapa da Empatia', `- Necessidade: ${S.emp.need}`, `- Insight: ${S.emp.insight}`, `- Como poderíamos: ${S.emp.hmw}`, ''] : []), '## Protótipo e validação', `- Protótipo: ${S.proto.name} (${FIDELITIES[S.proto.fidelity] || '-'})`, `- Hipótese: ${S.proto.hypothesis}`, `- Características: ${S.chars.map((k) => CHARS[k]).join('; ')}`, `- Versão final: ${S.version}`, `- Decisão: ${S.learn.decision || '-'}. ${S.learn.why}`, `- Aprendemos: ${S.learn.learned}`, `- O que muda: ${S.learn.change}`, '', '## Ideias geradas');
+  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', ...(S.pmc.just ? ['## Projeto (Project Model Canvas)', `- Justificativa: ${S.pmc.just}`, `- Objetivo: ${S.pmc.goal}`, `- Produto: ${S.pmc.product}`, `- Stakeholders: ${S.pmc.stake}`, `- Entregas: ${S.pmc.deliv.filter(Boolean).join('; ')}`, `- Riscos: ${S.pmc.risks.filter((x) => x.r).map((x) => `${x.r} → ${x.a || 'sem resposta'}`).join('; ')}`, `- Marcos: ${S.pmc.time.filter((x) => x.what).map((x) => `${x.what} (${x.when})`).join('; ')}`, `- Custos: ${S.pmc.costItems} (R$ ${S.pmc.costTotal})`, ''] : []), ...(S.emp.asked.length ? ['## Imersão e Mapa da Empatia', `- Necessidade: ${S.emp.need}`, `- Insight: ${S.emp.insight}`, `- Como poderíamos: ${S.emp.hmw}`, ''] : []), '## Protótipo e validação', `- Protótipo: ${S.proto.name} (${FIDELITIES[S.proto.fidelity] || '-'})`, `- Hipótese: ${S.proto.hypothesis}`, `- Características: ${S.chars.map((k) => CHARS[k]).join('; ')}`, `- Versão final: ${S.version}`, `- Decisão: ${S.learn.decision || '-'}. ${S.learn.why}`, `- Aprendemos: ${S.learn.learned}`, `- O que muda: ${S.learn.change}`, '', '## Ideias geradas');
   [1, 2, 3, 4].forEach((r) => { L.push(`### Sala ${r} · ${ROOMS[r].name}`); roomIdeas(r).forEach((i) => L.push(`- ${i.text} (${nameOf(i.author)}${i.source === 'oracle' ? (i.curated ? ', Oráculo curada' : ', Oráculo') : ''})`)); });
   return L.join('\n');
 }
@@ -630,6 +691,7 @@ panel.addEventListener('click', (e) => {
     }
     case 'open-vote': send({ t: 'finalists', ids: [...(ui.finalSel || [])] }); break;
     case 'vote': send({ t: 'vote', id, d: +b.dataset.d }); break;
+    case 'pmc-sug': { const v = pmcSug()[b.dataset.k]; if (v) send({ t: 'pmc', [b.dataset.k]: v }); break; }
     case 'emp-ask': send({ t: 'interview', q: b.dataset.q }); break;
     case 'emp-place': send({ t: 'empPlace', id: b.dataset.id, quad: b.dataset.quad }); break;
     case 'emp-mark': send({ t: 'empMark', id: b.dataset.id, kind: b.dataset.kind }); break;
@@ -660,6 +722,13 @@ panel.addEventListener('input', (e) => {
   if (t.dataset.card) debounced('card-' + t.dataset.card, () => send({ t: 'card', [t.dataset.card]: t.value }));
   if (t.dataset.proto && t.tagName !== 'SELECT') debounced('proto-' + t.dataset.proto, () => send({ t: 'proto', [t.dataset.proto]: t.value }));
   if (t.dataset.step !== undefined) debounced('proto-steps', () => send({ t: 'proto', steps: [0, 1, 2].map((i) => $(`#pr-step${i}`)?.value || '') }));
+  if (t.dataset.pmc) debounced('pmc-' + t.dataset.pmc, () => send({ t: 'pmc', [t.dataset.pmc]: t.value }));
+  if (t.dataset.pmcarr) {
+    const g = t.dataset.pmcarr, v = (id) => $(`#${id}`)?.value || '';
+    const rng = (n) => Array.from({ length: n }, (_, i) => i);
+    const val = g === 'deliv' ? rng(3).map((i) => v(`pm-deliv-${i}`)) : g === 'risks' ? rng(PMC_RISCOS).map((i) => ({ r: v(`pm-r-${i}`), a: v(`pm-a-${i}`) })) : rng(PMC_MARCOS).map((i) => ({ what: v(`pm-w-${i}`), when: v(`pm-t-${i}`) }));
+    debounced('pmcarr-' + g, () => send({ t: 'pmc', [g]: val }));
+  }
   if (t.dataset.emp) debounced('emp-' + t.dataset.emp, () => send({ t: 'empInsight', [t.dataset.emp]: t.value }));
   if (t.dataset.learn && t.tagName !== 'SELECT') debounced('learn-' + t.dataset.learn, () => send({ t: 'learn', [t.dataset.learn]: t.value }));
 });

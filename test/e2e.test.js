@@ -54,7 +54,7 @@ assert.equal(b1.s.members.length, 1);
 
 // quem é quem
 const ROLES = ['Facilitador', 'Escriba', 'Provocador', 'Curador'];
-const ORDER = [7, 1, 2, 3, 4, 5, 6];
+const ORDER = [7, 1, 2, 3, 4, 5, 6, 8];
 const pos = (room) => ORDER.indexOf(room) + 1;
 const holderOf = (c, role) => c.s.members[(ROLES.indexOf(role) + Math.max(0, pos(c.s.room) - 1)) % c.s.members.length].pid;
 const fac = () => (holderOf(a1, 'Facilitador') === a1.pid ? a1 : a2);
