@@ -568,7 +568,7 @@ function viewResult() {
   return `<div class="card"><div class="bigstars">${stars}</div><div class="bigscore">${sc.total} / 100</div><p class="mut small" style="text-align:center">${counts}</p></div>
     <div class="card"><table class="score">${rows}${mods.map(([l, v, c2]) => `<tr><td>${l}</td><td class="${c2}">${v}</td></tr>`).join('')}</table></div>
     <div class="card brief"><b>💬 Para melhorar:</b> ${esc(crit[worst[0]][2])}</div>
-    ${sc.orig !== undefined && S.members.length >= 1 ? '<p class="mut small">Originalidade é comparada com as ideias das outras equipes da turma. O professor pode revisar.</p>' : ''}${action}`;
+    ${sc.orig !== undefined && S.members.length >= 1 ? `<p class="mut small">Originalidade é comparada com as ideias das outras equipes da turma.${sc.profAdjusted ? ' <b>O professor ajustou a originalidade desta sala.</b>' : ' O professor pode revisar.'}</p>` : ''}${action}`;
 }
 
 // --- final ---

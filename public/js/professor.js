@@ -39,6 +39,12 @@ function cfgInit() {
 }
 cfgInit();
 
+document.addEventListener('change', (e) => {
+  const s = e.target.closest('[data-orig]');
+  if (!s) return;
+  ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'setOrig', code: s.dataset.team, id: Number(s.dataset.orig), value: s.value }));
+});
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-reset]');
   if (!b) return;
@@ -53,11 +59,22 @@ function render() {
     const opts = [...$('#cTime').options].map((o) => Number(o.value));
     $('#cTime').value = String(opts.includes(c.timeScale) ? c.timeScale : 1);
   }
+  if (document.activeElement?.matches?.('[data-orig]')) return; // não fecha o seletor aberto
   $('#tcount').textContent = data.teams.length;
   const byName = [...data.teams].sort((a, b) => a.name.localeCompare(b.name));
   $('#teams').innerHTML = byName.map(teamCard).join('') || '<p class="mut">Nenhuma equipe entrou ainda. Passe o código da turma para os alunos.</p>';
   $('#rank').innerHTML = data.teams.map((t, i) => `<tr><td>${i + 1}º</td><td><b>${esc(t.name)}</b></td><td>${ORDER.includes(t.room) ? 'Sala ' + posOf(t.room) : t.room === FINAL_ROOM ? 'Cofre' : 'Lobby'}</td><td>${t.total} pts</td></tr>`).join('');
   document.querySelectorAll('details[data-team]').forEach((d) => d.addEventListener('toggle', () => (d.open ? open.add(d.dataset.team) : open.delete(d.dataset.team))));
+}
+
+// Seletor de originalidade: o professor pode confirmar ou corrigir o veredito automático.
+function origCtl(t, i) {
+  if (i.source === 'oracle' && !i.curated) return '';
+  const auto = i.auto === undefined ? 'ainda não avaliada' : i.auto ? 'parece original' : 'parecida com outra equipe';
+  return `<div class="origctl"><select data-orig="${i.id}" data-team="${esc(t.code)}" class="${i.ov ? 'ov' : ''}">
+    <option value="" ${i.ov ? '' : 'selected'}>Automático (${auto})</option>
+    <option value="original" ${i.ov === 'original' ? 'selected' : ''}>✔ Original (ajuste do professor)</option>
+    <option value="repetida" ${i.ov === 'repetida' ? 'selected' : ''}>✖ Repetida (ajuste do professor)</option></select></div>`;
 }
 
 function teamCard(t) {
@@ -67,13 +84,13 @@ function teamCard(t) {
   const byRoom = [1, 2, 3, 4].map((r) => {
     const list = t.ideas.filter((i) => i.room === r);
     if (!list.length) return '';
-    return `<h4>Sala ${posOf(r)} · ${ROOMS[r].name} (${list.length})</h4><ul>${list.map((i) => `<li class="${i.source === 'oracle' && !i.curated ? 'o' : ''}">${esc(i.text)} <span class="mut">— ${esc(i.author)}${i.source === 'oracle' ? (i.curated ? ' · Oráculo curada' : ' · Oráculo') : ''}${i.tag ? ' · ' + esc(i.tag) : ''}</span></li>`).join('')}</ul>`;
+    return `<h4>Sala ${posOf(r)} · ${ROOMS[r].name} (${list.length})</h4><ul>${list.map((i) => `<li class="${i.source === 'oracle' && !i.curated ? 'o' : ''}">${esc(i.text)} <span class="mut">— ${esc(i.author)}${i.source === 'oracle' ? (i.curated ? ' · Oráculo curada' : ' · Oráculo') : ''}${i.tag ? ' · ' + esc(i.tag) : ''}</span>${origCtl(t, i)}</li>`).join('')}</ul>`;
   }).join('');
   const cardTxt = t.card && (t.card.solution || t.card.problem) ? `<h4>🃏 Cartão da ideia</h4><ul><li><b>Problema:</b> ${esc(t.card.problem)}</li><li><b>Solução:</b> ${esc(t.card.solution)}</li><li><b>Diferencial:</b> ${esc(t.card.diff)}</li><li><b>Primeiro teste:</b> ${esc(t.card.test)}</li><li><b>Por quê:</b> ${esc(t.card.why)}</li></ul>` : '';
   const empTxt = t.emp ? `<h4>🧭 Imersão e Mapa da Empatia</h4><ul><li><b>Perguntas:</b> ${t.emp.asked.length}/6</li><li><b>Necessidade:</b> ${esc(t.emp.need)}</li><li><b>Insight:</b> ${esc(t.emp.insight)}</li><li><b>Como poderíamos:</b> ${esc(t.emp.hmw)}</li></ul>` : '';
   const R = { ok: '😍', doubt: '🤔', no: '😠' };
   const protoTxt = t.proto && t.proto.name ? `<h4>🧪 Protótipo e validação</h4><ul><li><b>${esc(t.proto.name)}</b> (${esc(FIDELITIES[t.proto.fidelity] || '-')}) · versão ${t.proto.version}</li><li><b>Hipótese:</b> ${esc(t.proto.hypothesis)}</li><li><b>Características:</b> ${t.proto.chars.map((k) => esc(CHARS[k])).join('; ')}</li><li><b>Reações:</b> ${Object.entries(t.tests || {}).map(([v, o]) => `v${v}: ` + Object.values(o).map((r) => R[r]).join(' ')).join(' · ')}</li>${t.learn && t.learn.decision ? `<li><b>Decisão:</b> ${esc(t.learn.decision)} — ${esc(t.learn.why)}</li><li><b>Aprendemos:</b> ${esc(t.learn.learned)}</li>` : ''}</ul>` : '';
-  const scores = Object.entries(t.scores).map(([r, s]) => `Sala ${posOf(Number(r))}: ${s.total} (${'★'.repeat(s.stars)}${s.passed ? ' passe' : ''})`).join(' · ');
+  const scores = Object.entries(t.scores).sort((x, y) => posOf(Number(x[0])) - posOf(Number(y[0]))).map(([r, s]) => `Sala ${posOf(Number(r))}: ${s.total} (${'★'.repeat(s.stars)}${s.passed ? ' passe' : ''})`).join(' · ');
   return `<div class="team"><h3><span>${esc(t.name)}</span><span style="color:var(--acc)">${t.total} pts</span></h3>
     <div class="mut small">${where} · ${phase}</div><div class="prog">${prog}</div>
     <div class="members">${t.members.map((m) => `<span class="mem ${m.online ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}</span>`).join('')}</div>

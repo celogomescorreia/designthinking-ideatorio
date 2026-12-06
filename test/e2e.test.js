@@ -107,6 +107,19 @@ assert.equal(b1.s.phase, 'result');
 console.log('B sala 1:', b1.s.scores[1]);
 assert.equal(b1.s.scores[1].counts.originals, 0, 'ideia parecida com a do outro grupo não é original');
 
+// professor ajusta a originalidade da ideia de B (marcada como repetida) e a sala 1 de B é recalculada
+{
+  const tb = teacher.cls.teams.find((x) => x.name === 'Time B');
+  const idea = tb.ideas.find((i) => i.auto === false);
+  assert.ok(idea, 'painel traz o veredito automático da ideia');
+  const before = b1.s.scores[1].total;
+  teacher.send({ t: 'setOrig', code: tb.code, id: idea.id, value: 'original' }); await sleep(500);
+  assert.equal(b1.s.scores[1].counts.originals, 1);
+  assert.equal(b1.s.scores[1].total, before + 5);
+  assert.equal(b1.s.scores[1].profAdjusted, true);
+  assert.equal(teacher.cls.teams.find((x) => x.name === 'Time B').ideas.find((i) => i.id === idea.id).ov, 'original');
+}
+
 // professor enxerga
 await sleep(300);
 assert.equal(teacher.cls.teams.length, 2);

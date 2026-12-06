@@ -112,6 +112,34 @@ export function totalScore(s) {
 }
 export const starsFor = (pts) => STAR_STEPS.filter((x) => pts >= x).length;
 
+// Originalidade efetiva de uma ideia: o ajuste do professor vale mais que o veredito automático.
+const origOf = (i) => (i.origOverride === 'original' ? true : i.origOverride === 'repetida' ? false : i.autoOrig !== false);
+
+// O professor ajusta a originalidade de uma ideia (salas 1 a 4). Se a sala já foi pontuada, recalcula.
+export function setOrig(s, ideaId, value) {
+  const i = findIdea(s, ideaId);
+  if (!i || i.room < 1 || i.room > 4) return err('Ideia não encontrada.');
+  if (!['original', 'repetida', ''].includes(value)) return err('Valor inválido.');
+  if (value) i.origOverride = value; else delete i.origOverride;
+  const sc = s.scores[i.room];
+  if (sc && sc.counts) {
+    const seen = new Set();
+    let originals = 0;
+    for (const x of roomIdeas(s, i.room)) {
+      const k = norm(x.text);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      if (!(x.source === 'oracle' && !x.curated) && origOf(x)) originals++;
+    }
+    const orig = clamp(originals * 5, 0, 20);
+    sc.total = clamp(sc.total + (orig - sc.orig), 0, 100);
+    sc.orig = orig; sc.counts.originals = originals;
+    sc.stars = starsFor(sc.total);
+    sc.profAdjusted = true;
+  }
+  return ok;
+}
+
 function scoreRoom(s, room, others, timeBonus) {
   if (room === 7) return scoreEmpatia(s, timeBonus);
   if (room === 5) return scoreCocriacao(s, timeBonus);
@@ -133,9 +161,10 @@ function scoreRoom(s, room, others, timeBonus) {
   const otherTokens = (others || []).map(tokens);
   let originals = 0;
   for (const i of items) {
+    // guarda o veredito automático para o professor poder conferir e ajustar
+    i.autoOrig = !otherTokens.some((o) => jaccard(tokens(i.text), o) >= 0.5);
     if (w(i) < 1) continue;
-    const t = tokens(i.text);
-    if (!otherTokens.some((o) => jaccard(t, o) >= 0.5)) originals++;
+    if (origOf(i)) originals++;
   }
   const orig = clamp(originals * 5, 0, 20);
 
@@ -653,7 +682,7 @@ export function summary(s, online) {
     code: s.code, name: s.name, room: s.room, phase: s.phase, total: totalScore(s),
     briefingId: s.briefingId, passes: s.passes, scores: s.scores, card: s.card,
     members: s.members.map((m) => ({ name: m.name, color: m.color, online: online.has(m.pid) })),
-    ideas: s.ideas.map((i) => ({ room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
+    ideas: s.ideas.map((i) => ({ id: i.id, auto: i.autoOrig, ov: i.origOverride || '', room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
     finalists: s.finalists, updated: Date.now(),
     proto: s.proto.name ? { ...s.proto, chars: s.chars, version: s.version } : null,
     learn: s.proto.name ? s.learn : null,

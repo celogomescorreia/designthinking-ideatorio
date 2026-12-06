@@ -1,6 +1,6 @@
 // Teste da lógica do jogo: simula um grupo de 3 jogando as 5 salas.
 import assert from 'node:assert/strict';
-import { newTeam, addMember, act, rolesOf, holderOf, totalScore, view } from '../src/game.js';
+import { newTeam, addMember, act, rolesOf, holderOf, totalScore, view, setOrig } from '../src/game.js';
 import { EMP, truthOf } from '../src/empatia.js';
 
 const s = newTeam({ classCode: 'T1', code: 'g1', name: 'Grupo 1', briefingId: 'marina' });
@@ -65,6 +65,22 @@ must(who('Curador'), { t: 'picks', ids: human.slice(0, 3).map((i) => i.id) });
 must(who('Facilitador'), { t: 'finish', others: ['Geladeira comunitária no posto de enfermagem'] });
 let sc = s.scores[1];
 console.log('Sala 1', sc);
+// ajuste de originalidade pelo professor: recalcula a sala e o total
+{
+  const before = { ...s.scores[1] }, totalBefore = totalScore(s);
+  const vict = s.ideas.find((i) => i.room === 1 && i.source === 'human' && i.autoOrig === false);
+  assert.ok(vict, 'há uma ideia marcada como repetida pelo automático');
+  assert.ok(setOrig(s, vict.id, 'original').ok);
+  assert.equal(s.scores[1].orig, Math.min(20, before.orig + 5));
+  assert.equal(s.scores[1].profAdjusted, true);
+  assert.equal(totalScore(s), totalScore(s) && Math.min(100, before.total + (s.scores[1].orig - before.orig)) + (totalScore(s) - s.scores[1].total));
+  assert.ok(setOrig(s, vict.id, 'repetida').ok);
+  assert.equal(s.scores[1].orig, before.orig);
+  assert.ok(setOrig(s, vict.id, '').ok);
+  assert.equal(s.scores[1].total, before.total);
+  assert.equal(setOrig(s, vict.id, 'xx').ok, false);
+  assert.equal(setOrig(s, 99999, 'original').ok, false);
+}
 assert.ok(sc.total > 0 && sc.penOracle === 10 && sc.penJudge === 2);
 assert.ok(sc.stars >= 0);
 

@@ -2,7 +2,7 @@
 // com todos os alunos do grupo (usando a API de hibernação, então ocioso não custa nada).
 import { DurableObject } from 'cloudflare:workers';
 import { BRIEFINGS } from '../public/js/shared.js';
-import { newTeam, addMember, act, view, summary } from './game.js';
+import { newTeam, addMember, act, view, summary, setOrig } from './game.js';
 
 const stubFor = (env, code) => env.CLASS.get(env.CLASS.idFromName(code));
 
@@ -53,6 +53,12 @@ export class TeamRoom extends DurableObject {
     const url = new URL(req.url);
     if (url.hostname === 'team-internal' && url.pathname === '/reset' && req.method === 'POST') {
       return new Response(JSON.stringify({ ok: await this.resetGame() }), { headers: { 'content-type': 'application/json' } });
+    }
+    if (url.hostname === 'team-internal' && url.pathname === '/orig' && req.method === 'POST') {
+      const { id, value } = await req.json();
+      const r = this.s ? setOrig(this.s, id, value) : { ok: false };
+      if (r.ok) { await this.persist(); this.push(); this.report(); }
+      return new Response(JSON.stringify(r), { headers: { 'content-type': 'application/json' } });
     }
     const classCode = url.searchParams.get('class');
     const code = url.searchParams.get('team');
