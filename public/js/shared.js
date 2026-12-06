@@ -13,6 +13,8 @@ export const ROLE_INFO = {
 export const MEMBER_COLORS = ['#ff6b6b', '#4dabf7', '#ffd43b', '#51cf66', '#cc5de8', '#ff922b', '#22b8cf', '#f06595'];
 
 export const MAX_MEMBERS = 8;
+export const LAST_ROOM = 6; // última sala jogável
+export const FINAL_ROOM = 7; // Cofre
 export const ORACLE_COST = 10; // pontos por uso do Oráculo
 export const PASS_COST = 15; // pontos por "passe" de elevador
 export const STAR_STEPS = [50, 75, 90]; // 1, 2 e 3 estrelas
@@ -25,6 +27,32 @@ export const ROOMS = [
   { id: 3, name: 'Sala dos Chapéus', tech: 'Seis Chapéus', color: '#4c6ef5', diverge: 360, organize: 180 },
   { id: 4, name: 'Estúdio Crazy 8', tech: 'Crazy 8 + analogia forçada', color: '#e64980', diverge: 480, organize: 120 },
   { id: 5, name: 'Sala de Cocriação', tech: 'Votação por pontos + matriz impacto x esforço', color: '#40c057', diverge: 240, organize: 360 },
+  { id: 6, name: 'Laboratório de Protótipos', tech: 'Prototipação e validação com usuários', color: '#7950f2', diverge: 480, organize: 480 },
+];
+
+// Sala 6: características que o protótipo pode ter (máximo de 5: tudo ao mesmo tempo não existe).
+export const CHARS = {
+  custo: 'Não exige gasto de dinheiro',
+  instalar: 'Funciona sem instalar nada novo',
+  rapido: 'Leva menos de 5 minutos',
+  simples: 'No máximo 3 passos',
+  seguranca: 'Passa segurança e confiança (explica regras, dados ou dinheiro)',
+  social: 'Envolve outras pessoas (colegas, família, clientes)',
+  presencial: 'Tem uma parte presencial ou física',
+  personal: 'Se adapta à rotina de cada pessoa',
+};
+export const MAX_CHARS = 5;
+export const FIDELITIES = {
+  papel: 'Papel e esboço (baixa fidelidade)',
+  storyboard: 'Storyboard (baixa fidelidade)',
+  telas: 'Telas no papel ou slides (média fidelidade)',
+  encenacao: 'Encenação / roleplay (baixa fidelidade)',
+};
+export const QUESTIONS = [
+  { id: 'valor', text: 'O que mais importa para você numa solução assim?' },
+  { id: 'desistir', text: 'O que faria você desistir?' },
+  { id: 'hoje', text: 'Como você resolve isso hoje?' },
+  { id: 'invest', text: 'Quanto tempo ou dinheiro você investiria?' },
 ];
 
 export const LENSES = {

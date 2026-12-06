@@ -110,6 +110,38 @@ must(who('Curador'), {
 must(who('Facilitador'), { t: 'finish' });
 console.log('Sala 5', s.scores[5]);
 advanceRoom();
+assert.equal(s.room, 6);
+
+// Sala 6 prototipação e validação (briefing marina: helena[seguranca,simples], beto[rapido,instalar|!presencial], marina[personal,custo|!social])
+must(who('Facilitador'), { t: 'begin' });
+assert.equal(run(who('Facilitador'), { t: 'toOrganize' }).ok, false); // sem nome/características
+assert.equal(run(who('Facilitador') === 'a' ? 'b' : 'a', { t: 'proto', name: 'x' }).ok, who('Escriba') === (who('Facilitador') === 'a' ? 'b' : 'a')); // só o Escriba
+must(who('Escriba'), { t: 'proto', name: 'Marmita Compartilhada', fidelity: 'storyboard', hypothesis: 'Acreditamos que a Marina vai comer melhor porque a equipe divide a janta sem custo.', steps: ['Combinar o dia da janta', 'Cada um traz uma porção', 'Comer juntos no posto'], metric: '8 de 10 plantões com janta' });
+assert.equal(run(who('Curador'), { t: 'chars', list: ['custo', 'instalar', 'rapido', 'simples', 'seguranca', 'social'] }).ok, false); // máximo 5
+must(who('Curador'), { t: 'chars', list: ['rapido', 'simples', 'seguranca', 'custo', 'social'] });
+must(who('Facilitador'), { t: 'toOrganize' });
+assert.equal(run(who('Facilitador'), { t: 'iterate' }).ok, false); // só Curador / precisa testar tudo
+for (const id of ['helena', 'beto', 'marina']) must(who('Facilitador'), { t: 'test', persona: id });
+assert.equal(run(who('Facilitador'), { t: 'test', persona: 'helena' }).ok, false); // repetido
+const r1 = Object.fromEntries(Object.entries(s.tests[1]).map(([k, v]) => [k, v.r]));
+console.log('v1', r1);
+assert.equal(r1.helena, 'ok'); assert.equal(r1.beto, 'doubt'); assert.equal(r1.marina, 'no'); // social é o avoid da Marina
+must(who('Provocador'), { t: 'ask', persona: 'marina', q: 'desistir' });
+must(who('Provocador'), { t: 'ask', persona: 'beto', q: 'valor' });
+assert.equal(run(who('Provocador'), { t: 'ask', persona: 'beto', q: 'valor' }).ok, false);
+assert.equal(run(who('Curador'), { t: 'chars', list: ['rapido'] }).ok, false); // v1 já testada
+must(who('Curador'), { t: 'iterate' });
+assert.equal(s.version, 2);
+must(who('Curador'), { t: 'chars', list: ['rapido', 'simples', 'seguranca', 'custo', 'personal'] }); // tira social, entra personal e custo
+for (const id of ['helena', 'beto', 'marina']) must(who('Facilitador'), { t: 'test', persona: id });
+const r2 = Object.fromEntries(Object.entries(s.tests[2]).map(([k, v]) => [k, v.r]));
+console.log('v2', r2);
+assert.equal(r2.marina, 'ok');
+must(who('Escriba'), { t: 'learn', learned: 'Quem tem pouco tempo precisa de rapidez e zero instalação', change: 'Tiramos a parte social e adaptamos à escala de cada pessoa', decision: 'pivotar', why: 'A persona principal rejeitou a versão social e aprovou a versão adaptada.' });
+must(who('Facilitador'), { t: 'finish' });
+console.log('Sala 6', s.scores[6]);
+assert.ok(s.scores[6].total >= 75 && s.scores[6].iter === 15);
+advanceRoom();
 assert.equal(s.phase, 'final');
 console.log('TOTAL', totalScore(s));
 assert.ok(totalScore(s) > 0);

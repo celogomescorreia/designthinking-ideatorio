@@ -1,9 +1,10 @@
 // Lógica pura do jogo (sem dependência de Cloudflare): o servidor é a autoridade do estado.
 import {
   ROLES, ROOMS, LENSES, HATS, HAT_KEYS, MEMBER_COLORS, MAX_MEMBERS,
-  ORACLE_COST, PASS_COST, STAR_STEPS, BRIEFINGS,
+  ORACLE_COST, PASS_COST, STAR_STEPS, BRIEFINGS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS,
 } from '../public/js/shared.js';
 import { ORACLE, PROVOCATIONS, ANALOGIES } from './oracle.js';
+import { PERSONAS, react, publicPersonas } from './personas.js';
 
 const ok = { ok: true };
 const err = (error) => ({ ok: false, error });
@@ -41,8 +42,20 @@ export function newTeam({ classCode, code, name, briefingId }) {
     judge: {}, oracle: {}, oracleCursor: {}, check: {},
     hatShift: 0, analogy: '', provocation: null, provN: 0, lastJudge: null,
     scores: {}, passes: 0,
+    // Sala 6 (prototipação e validação)
+    proto: { name: '', fidelity: '', hypothesis: '', steps: ['', '', ''], metric: '' },
+    chars: [], version: 1, tests: {}, asked: {},
+    learn: { learned: '', change: '', decision: '', why: '' },
   };
 }
+
+const freshProto = () => ({
+  proto: { name: '', fidelity: '', hypothesis: '', steps: ['', '', ''], metric: '' },
+  chars: [], version: 1, tests: {}, asked: {},
+  learn: { learned: '', change: '', decision: '', why: '' },
+});
+const personasOf = (s) => PERSONAS[s.briefingId] || [];
+const filledLen = (v, n) => String(v || '').trim().length >= n;
 
 export function addMember(s, pid, name, now) {
   name = line(name, 24) || 'Jogador';
@@ -97,6 +110,7 @@ export const starsFor = (pts) => STAR_STEPS.filter((x) => pts >= x).length;
 
 function scoreRoom(s, room, others, timeBonus) {
   if (room === 5) return scoreCocriacao(s, timeBonus);
+  if (room === 6) return scoreProto(s, timeBonus);
   const items = [];
   const seen = new Set();
   for (const i of roomIdeas(s, room)) {
@@ -171,6 +185,40 @@ function scoreCocriacao(s, timeBonus) {
   };
 }
 
+const REACTION_VALUE = { ok: 1, doubt: 0.5, no: 0 };
+const acceptance = (s, version) => {
+  const ps = personasOf(s);
+  if (!ps.length) return 0;
+  return ps.reduce((a, p) => {
+    // usa a reação da versão pedida; se aquela persona não foi testada nela, volta para a anterior
+    const r = s.tests[version]?.[p.id] || s.tests[version - 1]?.[p.id];
+    return a + (r ? REACTION_VALUE[r.r] : 0);
+  }, 0) / ps.length;
+};
+
+function scoreProto(s, timeBonus) {
+  const p = s.proto, ps = personasOf(s);
+  const protoPts = (filledLen(p.name, 3) ? 5 : 0) + (FIDELITIES[p.fidelity] ? 5 : 0) + (filledLen(p.hypothesis, 40) ? 5 : 0)
+    + (p.steps.filter((x) => filledLen(x, 8)).length >= 3 ? 5 : 0) + (filledLen(p.metric, 10) ? 5 : 0);
+  const testedN = ps.filter((x) => Object.values(s.tests).some((v) => v[x.id])).length;
+  const askedN = ps.filter((x) => (s.asked[x.id] || []).length > 0).length;
+  const testPts = Math.round((testedN / (ps.length || 1)) * 15) + Math.round((askedN / (ps.length || 1)) * 10);
+  const acc = acceptance(s, s.version);
+  const acceptPts = Math.round(acc * 20);
+  let iterPts = 0;
+  if (s.version >= 2) iterPts = acc > acceptance(s, 1) ? 15 : 7;
+  else if (ps.length && acceptance(s, 1) === 1) iterPts = 15;
+  const L = s.learn;
+  const learnPts = (filledLen(L.learned, 20) ? 5 : 0) + (filledLen(L.change, 20) ? 5 : 0)
+    + (['persistir', 'pivotar', 'parar'].includes(L.decision) && filledLen(L.why, 20) ? 5 : 0);
+  const time = timeBonus ? 5 : 0;
+  const total = clamp(protoPts + testPts + acceptPts + iterPts + learnPts + time, 0, 100);
+  return {
+    proto: protoPts, test: testPts, accept: acceptPts, iter: iterPts, learn: learnPts, time, penOracle: 0, total, stars: starsFor(total),
+    counts: { tested: testedN, asked: askedN, personas: ps.length, acceptance: Math.round(acc * 100), version: s.version },
+  };
+}
+
 // ---------- Oráculo (simulado) ----------
 function oracleBatch(s, room, m) {
   const b = ORACLE[s.briefingId] || [];
@@ -192,6 +240,7 @@ function resetRoom(s, room) {
     s.finalists = []; s.votingOpen = false; s.votes = {}; s.matrix = {};
     s.card = { problem: '', persona: '', solution: '', diff: '', test: '', why: '' };
   }
+  if (room === 6) Object.assign(s, freshProto());
   s.phase = 'intro';
   s.timerEnd = 0;
 }
@@ -199,7 +248,7 @@ function resetRoom(s, room) {
 function advance(s) {
   s.provocation = null;
   s.timerEnd = 0;
-  if (s.room >= 5) { s.room = 6; s.phase = 'final'; } else { s.room += 1; s.phase = 'intro'; }
+  if (s.room >= LAST_ROOM) { s.room = FINAL_ROOM; s.phase = 'final'; } else { s.room += 1; s.phase = 'intro'; }
 }
 
 const A = {
@@ -352,6 +401,10 @@ const A = {
     if (s.phase !== 'diverge') return err('Fase inválida.');
     if (!can(s, me.pid, 'Facilitador', ctx) && !timerExpired(s, ctx)) return err('Só o Facilitador avança a fase.');
     if (s.room === 5 && s.finalists.length < 2) return err('O Curador precisa abrir a votação com pelo menos 2 finalistas.');
+    if (s.room === 6) {
+      if (!filledLen(s.proto.name, 3)) return err('Dê um nome ao protótipo antes de validar.');
+      if (!s.chars.length) return err('O Curador precisa marcar as características do protótipo.');
+    }
     s.phase = 'organize';
     startTimer(s, ctx, ROOMS[s.room].organize);
     return ok;
@@ -396,6 +449,74 @@ const A = {
     for (const k of ['problem', 'persona', 'solution', 'diff', 'test', 'why']) {
       if (typeof m[k] === 'string') s.card[k] = block(m[k], 500);
     }
+    return ok;
+  },
+
+  // ----- Sala 6: prototipar e validar -----
+  proto(s, me, m, ctx) {
+    if (s.room !== 6 || s.phase !== 'diverge') return err('O protótipo é descrito na fase de prototipação.');
+    if (!can(s, me.pid, 'Escriba', ctx)) return err('Só o Escriba descreve o protótipo.');
+    const p = s.proto;
+    if (typeof m.name === 'string') p.name = line(m.name, 60);
+    if (typeof m.fidelity === 'string') p.fidelity = FIDELITIES[m.fidelity] ? m.fidelity : '';
+    if (typeof m.hypothesis === 'string') p.hypothesis = block(m.hypothesis, 300);
+    if (typeof m.metric === 'string') p.metric = line(m.metric, 160);
+    if (Array.isArray(m.steps)) p.steps = [0, 1, 2].map((i) => line(m.steps[i], 160));
+    return ok;
+  },
+
+  chars(s, me, m, ctx) {
+    if (s.room !== 6 || !['diverge', 'organize'].includes(s.phase)) return err('Agora não dá para mudar as características.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador marca as características.');
+    if (s.phase === 'organize' && s.version === 1) return err('Para mudar o protótipo, crie a versão 2.');
+    if (s.tests[s.version] && Object.keys(s.tests[s.version]).length) return err('Esta versão já foi testada: não dá para mudá-la.');
+    const list = [...new Set((m.list || []).filter((k) => CHARS[k]))];
+    if (list.length > MAX_CHARS) return err(`No máximo ${MAX_CHARS} características: protótipo bom escolhe o que importa.`);
+    s.chars = list;
+    return ok;
+  },
+
+  test(s, me, m, ctx) {
+    if (s.room !== 6 || s.phase !== 'organize') return err('Os testes acontecem na fase de validação.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador conduz o teste.');
+    const persona = personasOf(s).find((x) => x.id === m.persona);
+    if (!persona) return err('Persona inválida.');
+    if (s.tests[s.version]?.[persona.id]) return err('Esta persona já viu esta versão.');
+    const res = react(persona, s.chars);
+    (s.tests[s.version] = s.tests[s.version] || {})[persona.id] = { r: res.r, lines: res.lines, chars: [...s.chars] };
+    return ok;
+  },
+
+  ask(s, me, m, ctx) {
+    if (s.room !== 6 || s.phase !== 'organize') return err('As entrevistas acontecem na fase de validação.');
+    if (!can(s, me.pid, 'Provocador', ctx)) return err('Só o Provocador faz as perguntas.');
+    const persona = personasOf(s).find((x) => x.id === m.persona);
+    if (!persona || !QUESTIONS.some((q) => q.id === m.q)) return err('Pergunta inválida.');
+    const list = s.asked[persona.id] || (s.asked[persona.id] = []);
+    if (list.some((x) => x.q === m.q)) return err('Você já fez esta pergunta a esta persona.');
+    list.push({ q: m.q, a: persona.q[m.q] });
+    return ok;
+  },
+
+  iterate(s, me, m, ctx) {
+    if (s.room !== 6 || s.phase !== 'organize') return err('Agora não.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador cria a nova versão.');
+    if (s.version !== 1) return err('Este protótipo já está na versão 2.');
+    const ps = personasOf(s);
+    if (!ps.every((x) => s.tests[1]?.[x.id])) return err('Teste a versão 1 com todas as personas primeiro.');
+    if (ps.every((x) => s.tests[1][x.id].r === 'ok')) return err('Todas as personas aprovaram: não é preciso iterar.');
+    s.version = 2;
+    return ok;
+  },
+
+  learn(s, me, m, ctx) {
+    if (s.room !== 6 || s.phase !== 'organize') return err('Os aprendizados são registrados na fase de validação.');
+    if (!can(s, me.pid, 'Escriba', ctx)) return err('Só o Escriba registra os aprendizados.');
+    const L = s.learn;
+    if (typeof m.learned === 'string') L.learned = block(m.learned, 400);
+    if (typeof m.change === 'string') L.change = block(m.change, 400);
+    if (typeof m.why === 'string') L.why = block(m.why, 400);
+    if (typeof m.decision === 'string') L.decision = ['persistir', 'pivotar', 'parar'].includes(m.decision) ? m.decision : '';
     return ok;
   },
 
@@ -451,7 +572,7 @@ export function act(s, pid, m, ctx) {
 // Visão enviada ao cliente.
 export function view(s, online, now) {
   const b = BRIEFINGS.find((x) => x.id === s.briefingId) || BRIEFINGS[0];
-  return { ...s, briefing: b, online: [...online], total: totalScore(s), now };
+  return { ...s, briefing: b, personas: publicPersonas(s.briefingId), online: [...online], total: totalScore(s), now };
 }
 
 // Resumo para o painel do professor.
@@ -462,6 +583,9 @@ export function summary(s, online) {
     members: s.members.map((m) => ({ name: m.name, color: m.color, online: online.has(m.pid) })),
     ideas: s.ideas.map((i) => ({ room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
     finalists: s.finalists, updated: Date.now(),
+    proto: s.room >= 6 ? { ...s.proto, chars: s.chars, version: s.version } : null,
+    learn: s.room >= 6 ? s.learn : null,
+    tests: s.room >= 6 ? Object.fromEntries(Object.entries(s.tests).map(([v, o]) => [v, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.r]))])) : null,
   };
 }
 

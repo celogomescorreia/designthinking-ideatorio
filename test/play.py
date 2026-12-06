@@ -117,6 +117,46 @@ with sync_playwright() as p:
     for i in range(3): cur.check(f'[data-check="{i}"]'); settle(0.25)
     shot('12_sala5_matriz', cur)
     click_any('Encerrar sala'); settle(0.5); shot('13_sala5_resultado')
+    click_any('Subir de elevador'); settle(3.0)
+    # ---- Sala 6
+    click_any('Começar a fase')
+    esc = has('#pr-name:not([readonly])')[0]
+    esc.fill('#pr-name', 'Cardápio de papel com formulário'); settle(0.3)
+    esc.select_option('#pr-fid', 'papel'); settle(0.3)
+    esc.fill('#pr-hyp', 'Acreditamos que um cardápio fixo com formulário vai reduzir pedidos perdidos porque centraliza tudo em um lugar só.'); settle(0.3)
+    for i, s in enumerate(['Cliente abre o cardápio', 'Preenche o formulário de pedido', 'Júlia recebe a lista organizada']):
+        esc.fill(f'#pr-step{i}', s); settle(0.3)
+    esc.fill('#pr-metric', 'Zero pedidos perdidos em uma semana'); settle(0.7)
+    cur = has('[data-char]:not([disabled])')[0]
+    for k in ['custo', 'rapido', 'simples']:
+        cur.check(f'[data-char="{k}"]'); settle(0.4)
+    shot('13b_sala6_prototipo', cur)
+    click_any('Ir para a validação'); settle(0.6)
+    fac = has('[data-send*="test"]')[0]
+    for i in range(3):
+        fac.locator('button:has-text("Mostrar protótipo")').first.click(); settle(0.5)
+    shot('13c_sala6_validacao')
+    pv = has('[data-act="ask"]')[0]
+    for i in range(3):
+        pv.locator('[data-act="ask"]').first.click(); settle(0.5)
+    shot('13d_sala6_entrevistas')
+    if has('button:has-text("Criar versão 2")'):
+        click_any('Criar versão 2'); settle(0.6)
+        cur = has('[data-char]:not([disabled])')[0]
+        for k in ['custo', 'rapido', 'simples']:
+            cur.uncheck(f'[data-char="{k}"]'); settle(0.3)
+        for k in ['instalar', 'rapido', 'simples', 'seguranca', 'custo']:
+            cur.check(f'[data-char="{k}"]'); settle(0.3)
+        fac = has('[data-send*="test"]')[0]
+        for i in range(3):
+            fac.locator('button:has-text("Mostrar protótipo")').first.click(); settle(0.5)
+    esc = has('#ln-learned:not([readonly])')[0]
+    esc.fill('#ln-learned', 'Clientes querem rapidez e não instalar nada novo.'); settle(0.3)
+    esc.fill('#ln-change', 'Trocamos o app por um formulário simples.'); settle(0.3)
+    esc.select_option('#ln-decision', 'pivotar'); settle(0.3)
+    esc.fill('#ln-why', 'A primeira versão exigia instalação e as personas rejeitaram.'); settle(0.8)
+    shot('13e_sala6_aprendizados', esc)
+    click_any('Encerrar sala'); settle(0.5); shot('13f_sala6_resultado')
     click_any('Abrir o Cofre'); settle(2.5); shot('14_cofre')
     A.evaluate('document.querySelector("#panel").scrollTop = 0'); settle(0.3); shot('15_cofre_painel')
 

@@ -1,4 +1,4 @@
-import { ROOMS, BRIEFINGS } from './shared.js';
+import { ROOMS, BRIEFINGS, LAST_ROOM, FINAL_ROOM, CHARS, FIDELITIES } from './shared.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,24 +49,26 @@ function render() {
   $('#tcount').textContent = data.teams.length;
   const byName = [...data.teams].sort((a, b) => a.name.localeCompare(b.name));
   $('#teams').innerHTML = byName.map(teamCard).join('') || '<p class="mut">Nenhuma equipe entrou ainda. Passe o código da turma para os alunos.</p>';
-  $('#rank').innerHTML = data.teams.map((t, i) => `<tr><td>${i + 1}º</td><td><b>${esc(t.name)}</b></td><td>Sala ${Math.min(t.room, 5) || 'lobby'}</td><td>${t.total} pts</td></tr>`).join('');
+  $('#rank').innerHTML = data.teams.map((t, i) => `<tr><td>${i + 1}º</td><td><b>${esc(t.name)}</b></td><td>Sala ${Math.min(t.room, LAST_ROOM) || 'lobby'}</td><td>${t.total} pts</td></tr>`).join('');
   document.querySelectorAll('details[data-team]').forEach((d) => d.addEventListener('toggle', () => (d.open ? open.add(d.dataset.team) : open.delete(d.dataset.team))));
 }
 
 function teamCard(t) {
-  const prog = [1, 2, 3, 4, 5].map((r) => `<i class="${t.scores[r] ? 'done' : t.room === r ? 'now' : ''}" title="${ROOMS[r].name}"></i>`).join('');
+  const prog = Array.from({ length: LAST_ROOM }, (_, i) => i + 1).map((r) => `<i class="${t.scores[r] ? 'done' : t.room === r ? 'now' : ''}" title="${ROOMS[r].name}"></i>`).join('');
   const phase = { lobby: 'no lobby', intro: 'lendo a técnica', diverge: 'gerando ideias', organize: 'organizando', result: 'vendo resultado', final: 'concluiu' }[t.phase] || t.phase;
-  const where = t.room >= 1 && t.room <= 5 ? `Sala ${t.room} · ${ROOMS[t.room].name}` : t.room === 6 ? 'Cofre' : 'Lobby';
+  const where = t.room >= 1 && t.room <= LAST_ROOM ? `Sala ${t.room} · ${ROOMS[t.room].name}` : t.room === FINAL_ROOM ? 'Cofre' : 'Lobby';
   const byRoom = [1, 2, 3, 4].map((r) => {
     const list = t.ideas.filter((i) => i.room === r);
     if (!list.length) return '';
     return `<h4>Sala ${r} · ${ROOMS[r].name} (${list.length})</h4><ul>${list.map((i) => `<li class="${i.source === 'oracle' && !i.curated ? 'o' : ''}">${esc(i.text)} <span class="mut">— ${esc(i.author)}${i.source === 'oracle' ? (i.curated ? ' · Oráculo curada' : ' · Oráculo') : ''}${i.tag ? ' · ' + esc(i.tag) : ''}</span></li>`).join('')}</ul>`;
   }).join('');
   const cardTxt = t.card && (t.card.solution || t.card.problem) ? `<h4>🃏 Cartão da ideia</h4><ul><li><b>Problema:</b> ${esc(t.card.problem)}</li><li><b>Solução:</b> ${esc(t.card.solution)}</li><li><b>Diferencial:</b> ${esc(t.card.diff)}</li><li><b>Primeiro teste:</b> ${esc(t.card.test)}</li><li><b>Por quê:</b> ${esc(t.card.why)}</li></ul>` : '';
+  const R = { ok: '😍', doubt: '🤔', no: '😠' };
+  const protoTxt = t.proto && t.proto.name ? `<h4>🧪 Protótipo e validação</h4><ul><li><b>${esc(t.proto.name)}</b> (${esc(FIDELITIES[t.proto.fidelity] || '-')}) · versão ${t.proto.version}</li><li><b>Hipótese:</b> ${esc(t.proto.hypothesis)}</li><li><b>Características:</b> ${t.proto.chars.map((k) => esc(CHARS[k])).join('; ')}</li><li><b>Reações:</b> ${Object.entries(t.tests || {}).map(([v, o]) => `v${v}: ` + Object.values(o).map((r) => R[r]).join(' ')).join(' · ')}</li>${t.learn && t.learn.decision ? `<li><b>Decisão:</b> ${esc(t.learn.decision)} — ${esc(t.learn.why)}</li><li><b>Aprendemos:</b> ${esc(t.learn.learned)}</li>` : ''}</ul>` : '';
   const scores = Object.entries(t.scores).map(([r, s]) => `Sala ${r}: ${s.total} (${'★'.repeat(s.stars)}${s.passed ? ' passe' : ''})`).join(' · ');
   return `<div class="team"><h3><span>${esc(t.name)}</span><span style="color:var(--acc)">${t.total} pts</span></h3>
     <div class="mut small">${where} · ${phase}</div><div class="prog">${prog}</div>
     <div class="members">${t.members.map((m) => `<span class="mem ${m.online ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}</span>`).join('')}</div>
     <div class="small mut">${scores || 'Sem salas concluídas'}</div>
-    <details data-team="${esc(t.code)}" ${open.has(t.code) ? 'open' : ''}><summary>Ver ideias (${t.ideas.length})</summary><div class="rooms">${byRoom || '<p class="mut">Sem ideias ainda.</p>'}${cardTxt}</div></details></div>`;
+    <details data-team="${esc(t.code)}" ${open.has(t.code) ? 'open' : ''}><summary>Ver ideias (${t.ideas.length})</summary><div class="rooms">${byRoom || '<p class="mut">Sem ideias ainda.</p>'}${cardTxt}${protoTxt}</div></details></div>`;
 }

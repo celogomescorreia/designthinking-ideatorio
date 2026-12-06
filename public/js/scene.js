@@ -3,7 +3,7 @@ import { ROOMS, HATS, HAT_KEYS, LENSES } from './shared.js';
 
 const TW = 64, TH = 32;
 const ROLE_EMOJI = { Facilitador: '⏱️', Escriba: '✍️', Provocador: '💡', Curador: '🗂️' };
-const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Cofre'];
+const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Protótipos', 'Cofre'];
 
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const css = (a, al = 1) => `rgba(${a[0] | 0},${a[1] | 0},${a[2] | 0},${al})`;
@@ -294,6 +294,26 @@ export function createScene(canvas) {
         planeText(String(n + 1), 0, (y0 + y1) / 2, (zt + zb) / 2, 'y', 18, idea ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.45)');
       }
     }
+    if (room === 6) {
+      // painel de storyboard na parede e personas de teste em pé
+      poly([P(0, 0.9, 120), P(0, 6.1, 120), P(0, 6.1, 56), P(0, 0.9, 56)], 'rgba(10,12,35,.55)', 'rgba(255,255,255,.4)', 1.5);
+      const steps = S.proto.steps;
+      for (let i = 0; i < 3; i++) {
+        const y0 = 1.05 + i * 1.7, fill = steps[i] ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.12)';
+        poly([P(0, y0, 114), P(0, y0 + 1.55, 114), P(0, y0 + 1.55, 62), P(0, y0, 62)], fill, 'rgba(0,0,0,.25)');
+        planeText(steps[i] ? String(i + 1) : '?', 0, y0 + 0.78, 88, 'y', 22, steps[i] ? '#7950f2' : 'rgba(255,255,255,.4)');
+      }
+      planeText(S.proto.name ? S.proto.name.slice(0, 22) : 'PROTÓTIPO', 0, 3.5, 128, 'y', 10, '#fff');
+      const T = S.tests[S.version] || {};
+      S.personas.forEach((p, i) => {
+        const pos = P(6.0, 1.6 + i * 1.9, 0), r = T[p.id] && T[p.id].r;
+        c.fillStyle = p.color; c.beginPath(); c.arc(pos.x, pos.y - 26 * k, 13 * k, 0, 7); c.fill();
+        c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(pos.x - 9 * k, pos.y - 14 * k, 18 * k, 20 * k);
+        c.font = `${16 * k}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
+        c.fillText(p.emoji, pos.x, pos.y - 26 * k);
+        if (r) c.fillText({ ok: '😍', doubt: '🤔', no: '😠' }[r], pos.x + 4 * k, pos.y - 50 * k - Math.sin(t * 3 + i) * 3 * k);
+      });
+    }
     if (room === 5) {
       poly([P(0, 1.2, 118), P(0, 5.8, 118), P(0, 5.8, 28), P(0, 1.2, 28)], 'rgba(10,12,35,.55)', 'rgba(255,255,255,.4)', 1.5);
       const quad = (cy, cz, fill, label) => {
@@ -317,17 +337,17 @@ export function createScene(canvas) {
 
   // ---------- prédio (hub) ----------
   function drawHub(t) {
-    const LH = 64, L = 7;
-    k = Math.min(W / 360, H / 720);
-    ox = W / 2 - 30 * k; oy = (H - 700 * k) / 2 + 505 * k;
+    const LH = 64, L = 8;
+    k = Math.min(W / 360, H / 790);
+    ox = W / 2 - 30 * k; oy = (H - 770 * k) / 2 + 570 * k;
     // chão
     poly([P(-2.2, -2.2), P(7, -2.2), P(7, 7), P(-2.2, 7)], 'rgba(255,255,255,.06)');
-    const target = S.phase === 'final' ? 6 : S.room;
+    const target = S.phase === 'final' ? 7 : S.room;
     st.elev += (target - st.elev) * Math.min(1, st.dt * 2.2);
     const doneRoom = (lv) => S.scores[lv];
     for (let lv = 0; lv < L; lv++) {
       const z0 = lv * LH, h = LH - 5;
-      const base = lv === 0 ? '#868e96' : lv === 6 ? '#fab005' : ROOMS[lv].color;
+      const base = lv === 0 ? '#868e96' : lv === 7 ? '#fab005' : ROOMS[lv].color;
       const locked = lv > S.room && S.phase !== 'final';
       const here = lv === S.room;
       const topC = locked ? mix(base, '#1b1f4a', 0.6) : mix(base, '#ffffff', 0.2);
@@ -343,7 +363,7 @@ export function createScene(canvas) {
       }
       if (here) { c.save(); c.shadowColor = '#fff'; c.shadowBlur = 18 * k; poly([P(0, 4, z0 + h), P(4, 4, z0 + h), P(4, 4, z0), P(0, 4, z0)], null, '#ffffff', 3); c.restore(); }
       // rótulo
-      let label = lv === 0 ? 'LOBBY' : lv === 6 ? 'COFRE' : `${lv} · ${ROOM_SHORT[lv].toUpperCase()}`;
+      let label = lv === 0 ? 'LOBBY' : lv === 7 ? 'COFRE' : `${lv} · ${ROOM_SHORT[lv].toUpperCase()}`;
       // texto na face direita (plano x=4)
       planeText(label, 4, 2.5, z0 + h / 2 + 4, 'y', 13, locked ? 'rgba(255,255,255,.5)' : '#fff');
       const sc = doneRoom(lv);

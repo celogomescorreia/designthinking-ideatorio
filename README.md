@@ -1,6 +1,6 @@
 # 💡 Ideatório · Laboratório de Criatividade
 
-Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 5 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
+Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 6 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
 
 | Sala | Técnica | Tópico da pauta |
 |---|---|---|
@@ -9,6 +9,7 @@ Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3
 | 3 · Sala dos Chapéus | Seis Chapéus | Cocriação, avaliação de ideias |
 | 4 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
 | 5 · Sala de Cocriação | Votação + matriz impacto x esforço + cartão da ideia | Cocriação, validação, do conceito ao projeto |
+| 6 · Laboratório de Protótipos | Protótipo barato + 3 personas simuladas por briefing (reação, entrevista, versão 2, aprendizados) | Prototipação e validação de ideias |
 
 O briefing (persona, dor, restrição) cobre pesquisa/personas; o **Oráculo** (IA simulada) cobre IA Generativa aplicada a Design Thinking.
 
@@ -68,6 +69,7 @@ Para deploy automático a cada push, use a integração *Workers Builds* da Clou
 
 ## Personalizar
 
+- **Personas de teste** (sala 6): `src/personas.js` (3 por briefing, com regras de reação e falas) e características/perguntas em `shared.js`.
 - **Briefings**: `public/js/shared.js` (`BRIEFINGS`) e as respostas do Oráculo para cada um em `src/oracle.js`.
 - **Oráculo**: as primeiras ideias de cada lista são genéricas de propósito ("crie um app"), para a turma discutir o valor da curadoria humana.
 - **Tempos, pesos e custos**: `ROOMS`, `ORACLE_COST`, `PASS_COST`, `STAR_STEPS` em `shared.js`; fórmulas em `scoreRoom` (`src/game.js`).
@@ -77,4 +79,4 @@ Para deploy automático a cada push, use a integração *Workers Builds* da Clou
 - A **originalidade** compara as ideias com as das outras equipes que já registraram ideias até o momento em que o grupo encerra a sala (similaridade de palavras); quem encerra primeiro leva vantagem. O professor ainda não tem como ajustar notas.
 - A **chave do professor** é guardada em texto simples e não há limite de requisições: suficiente para uso em aula, não para exposição pública.
 - Se alguém entra no grupo no meio do jogo, os papéis são recalculados.
-- Ainda não há prototipação visual (sala de protótipo/validação com usuários) nem personas geradas por IA: são os próximos andares naturais.
+- Próximos andares naturais: imersão/mapa da empatia, Project Model Canvas e personas geradas por IA.
