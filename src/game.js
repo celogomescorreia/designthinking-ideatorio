@@ -2,9 +2,11 @@
 import {
   ROLES, ROOMS, LENSES, HATS, HAT_KEYS, MEMBER_COLORS, MAX_MEMBERS,
   ORACLE_COST, PASS_COST, STAR_STEPS, BRIEFINGS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS,
+  ORDER, posOf, EMP_QUESTIONS, MIN_ASKED, QUADS,
 } from '../public/js/shared.js';
 import { ORACLE, PROVOCATIONS, ANALOGIES } from './oracle.js';
 import { PERSONAS, react, publicPersonas } from './personas.js';
+import { notesFor, truthOf, totalOfKind } from './empatia.js';
 
 const ok = { ok: true };
 const err = (error) => ({ ok: false, error });
@@ -33,7 +35,7 @@ export function newTeam({ classCode, code, name, briefingId }) {
   return {
     v: 1, classCode, code, name, briefingId,
     members: [],
-    room: 0, // 0 = lobby, 1..5 = salas, 6 = cofre
+    room: 0, // 0 = lobby; ids das salas 1..7 (ordem em ORDER); 8 = cofre
     phase: 'lobby', // lobby | intro | diverge | organize | result | final
     timerEnd: 0, timerTotal: 0,
     nextId: 1, ideas: [], picks: [],
@@ -46,9 +48,11 @@ export function newTeam({ classCode, code, name, briefingId }) {
     proto: { name: '', fidelity: '', hypothesis: '', steps: ['', '', ''], metric: '' },
     chars: [], version: 1, tests: {}, asked: {},
     learn: { learned: '', change: '', decision: '', why: '' },
+    emp: freshEmp(),
   };
 }
 
+const freshEmp = () => ({ asked: [], notes: [], map: {}, pains: [], gains: [], need: '', insight: '', hmw: '' });
 const freshProto = () => ({
   proto: { name: '', fidelity: '', hypothesis: '', steps: ['', '', ''], metric: '' },
   chars: [], version: 1, tests: {}, asked: {},
@@ -70,7 +74,7 @@ export function addMember(s, pid, name, now) {
 export function holderOf(s, role) {
   const n = s.members.length;
   if (!n) return null;
-  const shift = Math.max(0, s.room - 1);
+  const shift = Math.max(0, posOf(s.room) - 1);
   return s.members[(ROLES.indexOf(role) + shift) % n];
 }
 export function rolesOf(s, pid) {
@@ -109,6 +113,7 @@ export function totalScore(s) {
 export const starsFor = (pts) => STAR_STEPS.filter((x) => pts >= x).length;
 
 function scoreRoom(s, room, others, timeBonus) {
+  if (room === 7) return scoreEmpatia(s, timeBonus);
   if (room === 5) return scoreCocriacao(s, timeBonus);
   if (room === 6) return scoreProto(s, timeBonus);
   const items = [];
@@ -185,6 +190,29 @@ function scoreCocriacao(s, timeBonus) {
   };
 }
 
+function scoreEmpatia(s, timeBonus) {
+  const e = s.emp, n = e.notes.length;
+  const askPts = Math.round((e.asked.length / EMP_QUESTIONS.length) * 25);
+  const ids = Object.keys(e.map);
+  const right = ids.filter((id) => truthOf(s.briefingId, id)?.t === e.map[id]).length;
+  const mapPts = n ? Math.round((right / n) * 20) + Math.round((ids.length / n) * 5) : 0;
+  const good = e.pains.filter((id) => truthOf(s.briefingId, id)?.k === 'dor').length + e.gains.filter((id) => truthOf(s.briefingId, id)?.k === 'ganho').length;
+  const bad = e.pains.length + e.gains.length - good;
+  const markPts = clamp(Math.round((clamp(good - bad, 0, 6) / 6) * 20), 0, 20);
+  const hmwOk = /^como poder/.test(norm(e.hmw)) && e.hmw.length >= 30;
+  const marked = [...e.pains, ...e.gains].map((id) => e.notes.find((x) => x.id === id)?.text || '').join(' ');
+  const keys = tokens(marked);
+  const used = tokens(e.hmw + ' ' + e.insight);
+  const link = [...keys].some((w) => used.has(w));
+  const insightPts = (filledLen(e.need, 10) ? 5 : 0) + (filledLen(e.insight, 40) ? 8 : 0) + (hmwOk ? 8 : 0) + (link ? 4 : 0);
+  const time = timeBonus ? 5 : 0;
+  const total = clamp(askPts + mapPts + markPts + insightPts + time, 0, 100);
+  return {
+    ask: askPts, map: mapPts, mark: markPts, insight: insightPts, time, penOracle: 0, total, stars: starsFor(total),
+    counts: { asked: e.asked.length, notes: n, placed: ids.length, right, good, bad, hmw: hmwOk },
+  };
+}
+
 const REACTION_VALUE = { ok: 1, doubt: 0.5, no: 0 };
 const acceptance = (s, version) => {
   const ps = personasOf(s);
@@ -241,6 +269,7 @@ function resetRoom(s, room) {
     s.card = { problem: '', persona: '', solution: '', diff: '', test: '', why: '' };
   }
   if (room === 6) Object.assign(s, freshProto());
+  if (room === 7) s.emp = freshEmp();
   s.phase = 'intro';
   s.timerEnd = 0;
 }
@@ -248,13 +277,14 @@ function resetRoom(s, room) {
 function advance(s) {
   s.provocation = null;
   s.timerEnd = 0;
-  if (s.room >= LAST_ROOM) { s.room = FINAL_ROOM; s.phase = 'final'; } else { s.room += 1; s.phase = 'intro'; }
+  const pos = ORDER.indexOf(s.room);
+  if (pos < 0 || pos >= ORDER.length - 1) { s.room = FINAL_ROOM; s.phase = 'final'; } else { s.room = ORDER[pos + 1]; s.phase = 'intro'; }
 }
 
 const A = {
   start(s) {
     if (s.phase !== 'lobby') return err('O jogo já começou.');
-    s.room = 1; s.phase = 'intro';
+    s.room = ORDER[0]; s.phase = 'intro';
     return ok;
   },
 
@@ -405,6 +435,7 @@ const A = {
       if (!filledLen(s.proto.name, 3)) return err('Dê um nome ao protótipo antes de validar.');
       if (!s.chars.length) return err('O Curador precisa marcar as características do protótipo.');
     }
+    if (s.room === 7 && s.emp.asked.length < MIN_ASKED) return err(`Façam pelo menos ${MIN_ASKED} perguntas à persona antes de montar o mapa.`);
     s.phase = 'organize';
     startTimer(s, ctx, ROOMS[s.room].organize);
     return ok;
@@ -498,6 +529,47 @@ const A = {
     return ok;
   },
 
+  interview(s, me, m, ctx) {
+    if (s.room !== 7 || s.phase !== 'diverge') return err('As entrevistas acontecem na fase de imersão.');
+    if (!can(s, me.pid, 'Provocador', ctx)) return err('Só o Provocador faz as perguntas.');
+    if (!EMP_QUESTIONS.some((q) => q.id === m.q)) return err('Pergunta inválida.');
+    if (s.emp.asked.includes(m.q)) return err('Vocês já fizeram esta pergunta.');
+    s.emp.asked.push(m.q);
+    for (const n of notesFor(s.briefingId, m.q)) s.emp.notes.push({ id: n.id, q: n.q, text: n.text });
+    return ok;
+  },
+
+  empPlace(s, me, m, ctx) {
+    if (s.room !== 7 || s.phase !== 'organize') return err('O mapa é montado na segunda parte da sala.');
+    if (!can(s, me.pid, 'Escriba', ctx)) return err('Só o Escriba posiciona as anotações no mapa.');
+    if (!s.emp.notes.some((x) => x.id === m.id)) return err('Anotação desconhecida.');
+    if (!m.quad) { delete s.emp.map[m.id]; return ok; }
+    if (!QUADS[m.quad]) return err('Quadrante inválido.');
+    s.emp.map[m.id] = m.quad;
+    return ok;
+  },
+
+  empMark(s, me, m, ctx) {
+    if (s.room !== 7 || s.phase !== 'organize') return err('Dores e ganhos são escolhidos na segunda parte da sala.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador escolhe as dores e os ganhos.');
+    if (!s.emp.notes.some((x) => x.id === m.id)) return err('Anotação desconhecida.');
+    const e = s.emp;
+    e.pains = e.pains.filter((x) => x !== m.id); e.gains = e.gains.filter((x) => x !== m.id);
+    if (m.kind === 'dor') { if (e.pains.length >= 3) return err('No máximo 3 dores.'); e.pains.push(m.id); }
+    else if (m.kind === 'ganho') { if (e.gains.length >= 3) return err('No máximo 3 ganhos.'); e.gains.push(m.id); }
+    return ok;
+  },
+
+  empInsight(s, me, m, ctx) {
+    if (s.room !== 7 || s.phase !== 'organize') return err('O insight é escrito na segunda parte da sala.');
+    if (!can(s, me.pid, 'Escriba', ctx)) return err('Só o Escriba escreve o insight.');
+    const e = s.emp;
+    if (typeof m.need === 'string') e.need = line(m.need, 200);
+    if (typeof m.insight === 'string') e.insight = block(m.insight, 400);
+    if (typeof m.hmw === 'string') e.hmw = line(m.hmw, 300);
+    return ok;
+  },
+
   iterate(s, me, m, ctx) {
     if (s.room !== 6 || s.phase !== 'organize') return err('Agora não.');
     if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador cria a nova versão.');
@@ -583,9 +655,10 @@ export function summary(s, online) {
     members: s.members.map((m) => ({ name: m.name, color: m.color, online: online.has(m.pid) })),
     ideas: s.ideas.map((i) => ({ room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
     finalists: s.finalists, updated: Date.now(),
-    proto: s.room >= 6 ? { ...s.proto, chars: s.chars, version: s.version } : null,
-    learn: s.room >= 6 ? s.learn : null,
-    tests: s.room >= 6 ? Object.fromEntries(Object.entries(s.tests).map(([v, o]) => [v, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.r]))])) : null,
+    proto: s.proto.name ? { ...s.proto, chars: s.chars, version: s.version } : null,
+    learn: s.proto.name ? s.learn : null,
+    emp: s.emp.asked.length ? { ...s.emp, notes: s.emp.notes } : null,
+    tests: s.proto.name ? Object.fromEntries(Object.entries(s.tests).map(([v, o]) => [v, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.r]))])) : null,
   };
 }
 

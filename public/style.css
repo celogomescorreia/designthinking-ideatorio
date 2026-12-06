@@ -161,6 +161,18 @@ table.score td:last-child { text-align: right; font-weight: 900; white-space: no
 .qa { background: rgba(255,255,255,.05); border-radius: 8px; padding: 6px 8px; margin: 6px 0; font-size: 13px; }
 .pills { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
 
+.qlist { display: flex; flex-direction: column; gap: 6px; }
+.qlist .btn { text-align: left; }
+.note { background: rgba(255,255,255,.05); border-radius: 8px; padding: 6px 8px; margin: 6px 0; font-size: 13px; }
+.note.sm { font-size: 12px; }
+.qbtns { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.btn.xs { padding: 2px 8px; font-size: 12px; }
+.empmap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.eq { border-radius: 10px; padding: 8px; background: rgba(255,255,255,.04); border-top: 4px solid #888; min-height: 90px; }
+.eq.diz { border-color: #ffd43b; } .eq.pensa { border-color: #74c0fc; } .eq.faz { border-color: #69db7c; } .eq.sente { border-color: #ff8787; }
+.eq b { display: block; }
+.card.hmw { border-left: 6px solid #15aabf; }
+
 @media (max-width: 920px) {
   #game { height: auto; min-height: 100vh; }
   main { grid-template-columns: 1fr; }

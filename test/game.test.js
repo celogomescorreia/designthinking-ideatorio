@@ -1,6 +1,7 @@
 // Teste da lógica do jogo: simula um grupo de 3 jogando as 5 salas.
 import assert from 'node:assert/strict';
 import { newTeam, addMember, act, rolesOf, holderOf, totalScore, view } from '../src/game.js';
+import { EMP, truthOf } from '../src/empatia.js';
 
 const s = newTeam({ classCode: 'T1', code: 'g1', name: 'Grupo 1', briefingId: 'marina' });
 const P = ['a', 'b', 'c'];
@@ -11,10 +12,32 @@ const ctx = () => ({ now, online, scale: 1, oracleOn: true });
 const run = (pid, m) => { const r = act(s, pid, m, ctx()); return r; };
 const must = (pid, m) => { const r = run(pid, m); assert.ok(r.ok, `${m.t} falhou: ${r.error}`); return r; };
 const who = (role) => holderOf(s, role).pid;
+function advanceRoom0() { const r = s.scores[s.room]; if (r.stars < 1) must(who('Facilitador'), { t: 'pass' }); else must(who('Facilitador'), { t: 'next' }); }
 
 assert.ok(rolesOf(s, 'a').includes('Facilitador')); // no lobby (shift 0) o primeiro jogador é o Facilitador
 
 must('a', { t: 'start' });
+assert.equal(s.room, 7); // a Imersão é a primeira sala
+must(who('Facilitador'), { t: 'begin' });
+assert.equal(run(who('Facilitador'), { t: 'toOrganize' }).ok, false); // exige perguntas
+assert.equal(run(who('Escriba') === who('Provocador') ? 'zzz' : who('Escriba'), { t: 'interview', q: 'dia' }).ok, false);
+['dia', 'dificil', 'tentou', 'sente', 'ideal', 'medo'].forEach((q) => must(who('Provocador'), { t: 'interview', q }));
+assert.equal(run(who('Provocador'), { t: 'interview', q: 'dia' }).ok, false); // sem repetir
+assert.equal(s.emp.notes.length, 12);
+assert.ok(!JSON.stringify(view(s, online, 1)).includes('"t":"faz"')); // gabarito não vaza
+must(who('Facilitador'), { t: 'toOrganize' });
+s.emp.notes.forEach((n, i) => must(who('Escriba'), { t: 'empPlace', id: n.id, quad: i < 10 ? truthOf('marina', n.id).t : 'diz' }));
+const dores = s.emp.notes.filter((n) => truthOf('marina', n.id).k === 'dor').slice(0, 3);
+const ganhos = s.emp.notes.filter((n) => truthOf('marina', n.id).k === 'ganho').slice(0, 3);
+dores.forEach((n) => must(who('Curador'), { t: 'empMark', id: n.id, kind: 'dor' }));
+ganhos.forEach((n) => must(who('Curador'), { t: 'empMark', id: n.id, kind: 'ganho' }));
+assert.equal(run(who('Curador'), { t: 'empMark', id: s.emp.notes.find((n) => !s.emp.pains.includes(n.id) && truthOf('marina', n.id).k === 'dor').id, kind: 'dor' }).ok, false); // máx. 3
+must(who('Escriba'), { t: 'empInsight', need: 'Comer algo saudável durante o plantão', insight: 'Marina percebe que a comida saudável some depois das 22h e se sente culpada e exausta.', hmw: 'Como poderíamos ajudar Marina a comer algo saudável de madrugada sem gastar com infraestrutura nova?' });
+must(who('Facilitador'), { t: 'finish' });
+console.log('Sala 7', s.scores[7]);
+assert.ok(s.scores[7].total >= 75 && s.scores[7].hmw !== 1);
+assert.equal(s.scores[7].ask, 25);
+advanceRoom0();
 assert.equal(s.room, 1);
 // papéis só do titular (todos online)
 assert.equal(run(who('Facilitador') === 'a' ? 'b' : 'a', { t: 'begin' }).ok, false);
@@ -157,7 +180,7 @@ assert.ok(r.ok, 'quando o Facilitador está offline outro assume');
 const s3 = newTeam({ classCode: 'T1', code: 'g3', name: 'G3', briefingId: 'rafael' });
 addMember(s3, 'z', 'Z', 1);
 const c3 = { now, online: new Set(['z']), scale: 1, oracleOn: false };
-act(s3, 'z', { t: 'start' }, c3); act(s3, 'z', { t: 'begin' }, c3); act(s3, 'z', { t: 'toOrganize' }, c3);
+act(s3, 'z', { t: 'start' }, c3); s3.room = 1; s3.phase = 'intro'; act(s3, 'z', { t: 'begin' }, c3); act(s3, 'z', { t: 'toOrganize' }, c3);
 assert.ok(act(s3, 'z', { t: 'finish' }, c3).ok);
 assert.equal(s3.scores[1].stars, 0);
 assert.equal(act(s3, 'z', { t: 'next' }, c3).ok, false);

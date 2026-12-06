@@ -13,8 +13,11 @@ export const ROLE_INFO = {
 export const MEMBER_COLORS = ['#ff6b6b', '#4dabf7', '#ffd43b', '#51cf66', '#cc5de8', '#ff922b', '#22b8cf', '#f06595'];
 
 export const MAX_MEMBERS = 8;
-export const LAST_ROOM = 6; // última sala jogável
-export const FINAL_ROOM = 7; // Cofre
+// Ordem das salas no prédio (os ids ficam estáveis; a Imersão, id 7, é a primeira).
+export const ORDER = [7, 1, 2, 3, 4, 5, 6];
+export const LAST_ROOM = 6; // id da última sala jogável
+export const FINAL_ROOM = 8; // Cofre
+export const posOf = (room) => (room === FINAL_ROOM ? ORDER.length + 1 : room === 0 ? 0 : ORDER.indexOf(room) + 1);
 export const ORACLE_COST = 10; // pontos por uso do Oráculo
 export const PASS_COST = 15; // pontos por "passe" de elevador
 export const STAR_STEPS = [50, 75, 90]; // 1, 2 e 3 estrelas
@@ -28,7 +31,25 @@ export const ROOMS = [
   { id: 4, name: 'Estúdio Crazy 8', tech: 'Crazy 8 + analogia forçada', color: '#e64980', diverge: 480, organize: 120 },
   { id: 5, name: 'Sala de Cocriação', tech: 'Votação por pontos + matriz impacto x esforço', color: '#40c057', diverge: 240, organize: 360 },
   { id: 6, name: 'Laboratório de Protótipos', tech: 'Prototipação e validação com usuários', color: '#7950f2', diverge: 480, organize: 480 },
+  { id: 7, name: 'Laboratório de Imersão', tech: 'Pesquisa, entrevista e Mapa da Empatia', color: '#15aabf', diverge: 360, organize: 420 },
 ];
+
+// Sala de Imersão: perguntas da entrevista e quadrantes do Mapa da Empatia.
+export const EMP_QUESTIONS = [
+  { id: 'dia', text: 'Conte como é um dia comum para você.' },
+  { id: 'dificil', text: 'O que é mais difícil hoje?' },
+  { id: 'tentou', text: 'O que você já tentou para resolver isso?' },
+  { id: 'sente', text: 'Como você se sente quando isso acontece?' },
+  { id: 'ideal', text: 'Como seria o cenário ideal para você?' },
+  { id: 'medo', text: 'O que mais te preocupa?' },
+];
+export const QUADS = {
+  diz: { name: 'Diz', emoji: '💬', hint: 'Frases ditas pela pessoa, entre aspas.' },
+  pensa: { name: 'Pensa', emoji: '💭', hint: 'O que ela provavelmente pensa e não fala.' },
+  faz: { name: 'Faz', emoji: '🏃', hint: 'Comportamentos que observamos.' },
+  sente: { name: 'Sente', emoji: '❤️', hint: 'Emoções e sinais emocionais.' },
+};
+export const MIN_ASKED = 3;
 
 // Sala 6: características que o protótipo pode ter (máximo de 5: tudo ao mesmo tempo não existe).
 export const CHARS = {

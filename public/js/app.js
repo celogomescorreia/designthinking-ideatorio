@@ -1,5 +1,5 @@
 import { createScene } from './scene.js';
-import { ROOMS, ROLES, ROLE_INFO, LENSES, HATS, HAT_KEYS, THEME_SUGGESTIONS, CHECKS, ORACLE_COST, PASS_COST, STAR_STEPS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS } from './shared.js';
+import { ROOMS, ROLES, ROLE_INFO, LENSES, HATS, HAT_KEYS, THEME_SUGGESTIONS, CHECKS, ORACLE_COST, PASS_COST, STAR_STEPS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS, ORDER, posOf, EMP_QUESTIONS, QUADS, MIN_ASKED } from './shared.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,6 +42,13 @@ const ROOM_TEXT = {
   },
 };
 
+ROOM_TEXT[7] = {
+  resumo: 'Imersão: antes de criar, entender a pessoa. Vocês entrevistam a persona do briefing e montam o Mapa da Empatia.',
+  regras: ['Provocador: escolha as perguntas da entrevista. Cada resposta rende 2 anotações de campo.', 'Façam pelo menos 3 perguntas, de preferência todas as 6.', 'Escriba: posicione cada anotação em Diz, Pensa, Faz ou Sente.', 'Curador: escolha até 3 dores e 3 ganhos da persona.', 'Escriba: escreva o insight e a pergunta "Como poderíamos…?" que guiará as próximas salas.'],
+  diverge: 'Provocador: faça as perguntas. Todos leem as anotações de campo e comentam em voz alta.',
+  organize: 'Escriba: posicione as anotações nos quadrantes. Curador: marque dores e ganhos. Escriba: escreva o insight.',
+};
+
 ROOM_TEXT[6] = {
   resumo: 'Prototipação e validação: transformar a ideia escolhida em um protótipo barato e testá-lo com usuários antes de investir de verdade.',
   regras: ['Prototipe o mínimo para aprender: papel, storyboard ou encenação já valem.', 'Escreva uma hipótese testável: "Acreditamos que ___ vai ___ porque ___".', 'Escolha as características do protótipo (no máximo 5): protótipo bom escolhe o que importa.', 'Teste com 3 personas simuladas, entreviste-as e itere para a versão 2 se alguém não aprovar.', 'Registre o que aprendeu e decida: persistir, pivotar ou parar.'],
@@ -62,6 +69,12 @@ const CRIT6 = {
   accept: ['Aceitação das personas', 'reações positivas', 'Ouçam as objeções: elas dizem quais características faltam ou atrapalham.'],
   iter: ['Iteração', 'melhora entre versões', 'Quando alguém não aprova, criem a versão 2 e mostrem que aprenderam com o teste.'],
   learn: ['Aprendizados', 'campos registrados', 'Registrem o que aprenderam, o que muda e justifiquem a decisão de persistir, pivotar ou parar.'],
+};
+const CRIT7 = {
+  ask: ['Entrevista', 'perguntas feitas', 'Façam as 6 perguntas: cada uma revela um lado diferente da persona.'],
+  map: ['Mapa da Empatia', 'anotações nos quadrantes certos', 'Diz é o que ela fala, Faz é o que se observa, Pensa é inferência, Sente é emoção.'],
+  mark: ['Dores e ganhos', 'dores e ganhos corretos', 'Dores são frustrações e medos; ganhos são o que ela quer alcançar.'],
+  insight: ['Insight', 'campos do insight', 'Escrevam a necessidade, o insight e um "Como poderíamos…?" ligado às dores marcadas.'],
 };
 const REACT = { ok: ['😍', 'Gostou'], doubt: ['🤔', 'Em dúvida'], no: ['😠', 'Rejeitou'] };
 const CRIT5 = {
@@ -122,7 +135,7 @@ const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 // ---------- helpers ----------
 const member = (pid) => S.members.find((m) => m.pid === pid);
 const nameOf = (pid) => member(pid)?.name || '?';
-const holder = (role) => { const n = S.members.length; const shift = Math.max(0, S.room - 1); return S.members[(ROLES.indexOf(role) + shift) % n]; };
+const holder = (role) => { const n = S.members.length; const shift = Math.max(0, posOf(S.room) - 1); return S.members[(ROLES.indexOf(role) + shift) % n]; };
 const canDo = (role) => { const h = holder(role); return !h || h.pid === me.pid || !S.online.includes(h.pid); };
 const myRoles = () => ROLES.filter((r) => holder(r)?.pid === me.pid);
 const remaining = () => Math.max(0, (S.timerEnd - (Date.now() + offset)) / 1000);
@@ -149,9 +162,10 @@ function render() {
 }
 
 function renderTop() {
-  const steps = ['L', ...Array.from({ length: LAST_ROOM }, (_, i) => i + 1), '🏆'].map((l, i) => {
-    const cls_ = i < S.room || S.phase === 'final' ? 'done' : i === S.room ? 'now' : '';
-    return `<div class="step ${cls_}" title="${i === 0 ? 'Lobby' : i === FINAL_ROOM ? 'Cofre' : ROOMS[i].name}">${i < S.room && i > 0 ? '✓' : l}</div>`;
+  const pos = posOf(S.room);
+  const steps = ['L', ...ORDER.map((_, i) => i + 1), '🏆'].map((l, i) => {
+    const cls_ = i < pos || S.phase === 'final' ? 'done' : i === pos ? 'now' : '';
+    return `<div class="step ${cls_}" title="${i === 0 ? 'Lobby' : i === ORDER.length + 1 ? 'Cofre' : ROOMS[ORDER[i - 1]].name}">${i < pos && i > 0 ? '✓' : l}</div>`;
   }).join('');
   $('#top').innerHTML = `<div class="brand">💡 Ideatório</div><div class="team">${esc(S.name)} · turma ${esc(S.classCode)}</div><div class="steps">${steps}</div><div class="score-pill">⭐ ${S.total} pts</div>`;
 }
@@ -197,7 +211,7 @@ function membersBar() {
   return `<div class="members">${S.members.map((m) => {
     const on = S.online.includes(m.pid);
     const n = rid >= 1 && rid <= 4 ? roomIdeas().filter((i) => i.author === m.pid && !isOracleRaw(i)).length : 0;
-    const roles = S.room >= 1 && S.room <= LAST_ROOM ? ROLES.filter((r) => holder(r)?.pid === m.pid).map((r) => ROLE_EMOJI[r]).join('') : '';
+    const roles = ORDER.includes(S.room) ? ROLES.filter((r) => holder(r)?.pid === m.pid).map((r) => ROLE_EMOJI[r]).join('') : '';
     return `<span class="mem ${on ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}${m.pid === me.pid ? ' (você)' : ''} ${roles}${n ? `<span class="n">${n}</span>` : ''}</span>`;
   }).join('')}</div>`;
 }
@@ -278,8 +292,8 @@ function facilBtn(label, msg, cls_ = 'primary') {
 // ---------- painel por fase ----------
 function buildPanel() {
   const R = ROOMS[S.room];
-  const phaseName = { lobby: 'Lobby', intro: 'Chegada', diverge: S.room === 5 ? 'Votação' : S.room === 6 ? 'Prototipar' : 'Fase divergente', organize: S.room === 5 ? 'Matriz e cartão' : S.room === 6 ? 'Validar' : 'Organização', result: 'Resultado', final: 'Cofre' }[S.phase];
-  const head = `<div class="ph"><span class="chip room">${S.room >= 1 && S.room <= LAST_ROOM ? `Sala ${S.room} · ${R.name}` : S.room === FINAL_ROOM ? 'Cofre 🏆' : 'Lobby'}</span><span class="chip">${phaseName}</span>
+  const phaseName = { lobby: 'Lobby', intro: 'Chegada', diverge: S.room === 5 ? 'Votação' : S.room === 6 ? 'Prototipar' : S.room === 7 ? 'Entrevista' : 'Fase divergente', organize: S.room === 5 ? 'Matriz e cartão' : S.room === 6 ? 'Validar' : S.room === 7 ? 'Mapa da Empatia' : 'Organização', result: 'Resultado', final: 'Cofre' }[S.phase];
+  const head = `<div class="ph"><span class="chip room">${ORDER.includes(S.room) ? `Sala ${posOf(S.room)} · ${R.name}` : S.room === FINAL_ROOM ? 'Cofre 🏆' : 'Lobby'}</span><span class="chip">${phaseName}</span>
     <span class="timer" id="timerTxt"></span></div>${['diverge', 'organize'].includes(S.phase) ? '<div class="tbar"><i id="tbar"></i></div>' : ''}`;
   const prov = S.provocation && ['diverge', 'organize'].includes(S.phase) ? `<div class="prov">💡 ${esc(S.provocation.by)} provoca: ${esc(S.provocation.text)}</div>` : '';
   const themes = `<datalist id="themes">${THEME_SUGGESTIONS.map((t) => `<option value="${t}">`).join('')}${[...new Set(S.ideas.map((i) => i.tag).filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join('')}</datalist>`;
@@ -292,7 +306,7 @@ function buildPanel() {
     case 'result': body = viewResult(); break;
     case 'final': body = viewFinal(); break;
   }
-  return head + prov + (S.phase !== 'lobby' && S.phase !== 'final' ? membersBar() : '') + body + themes;
+  return head + prov + hmwBanner() + (S.phase !== 'lobby' && S.phase !== 'final' ? membersBar() : '') + body + themes;
 }
 
 function viewLobby() {
@@ -310,7 +324,7 @@ function viewLobby() {
 function viewIntro() {
   const T = ROOM_TEXT[S.room], R = ROOMS[S.room];
   return `<div class="card"><h3>🎯 ${esc(R.tech)}</h3><p>${esc(T.resumo)}</p><ul>${T.regras.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>
-    ${briefCard(S.room === 1)}${rolesCard()}${facilBtn('Começar a fase ▶', { t: 'begin' })}`;
+    ${briefCard(S.room === ORDER[0])}${rolesCard()}${facilBtn('Começar a fase ▶', { t: 'begin' })}`;
 }
 
 // --- divergente ---
@@ -328,6 +342,7 @@ function viewDiverge() {
   }
   if (r === 4) return `${info}${briefCard(false)}<div class="card"><h3>🎲 Analogia sorteada</h3><p style="font-size:18px;font-weight:900;color:var(--acc)">${esc(S.analogy)}</p>
       <p class="mut small">Como o problema da persona se resolveria "${esc(S.analogy.toLowerCase())}"?</p></div>${toolsRowDiverge()}${slotsView()}${next}`;
+  if (r === 7) return viewInterview();
   if (r === 6) return viewProto();
   return viewVoting();
 }
@@ -393,6 +408,43 @@ function viewVoting() {
       <button class="btn sm primary" data-act="vote" data-id="${id}" data-d="1">+</button>
       <div class="vbar"><i style="width:${(tot(id) / max) * 100}%"></i></div><b>${tot(id)}</b></div></div>`; }).join('')}
     ${facilBtn('Ir para a matriz ▶', { t: 'toOrganize' }, 'good')}`;
+}
+
+// --- sala 7: imersão ---
+function hmwBanner() {
+  if (!S.emp || !S.emp.hmw || S.room === 7 || !ORDER.includes(S.room) || ['lobby', 'final'].includes(S.phase)) return '';
+  return `<div class="card hmw"><b>🧭 Nosso norte (da Imersão)</b><p>${esc(S.emp.hmw)}</p></div>`;
+}
+function noteLine(n) { return `<div class="note"><span class="mut small">${esc(EMP_QUESTIONS.find((q) => q.id === n.q).text)}</span><br>${esc(n.text)}</div>`; }
+function viewInterview() {
+  const e = S.emp, prov = canDo('Provocador');
+  const qs = EMP_QUESTIONS.map((q) => {
+    const done = e.asked.includes(q.id);
+    return `<button class="btn sm ${done ? '' : 'primary'}" ${done || !prov ? 'disabled' : ''} data-act="emp-ask" data-q="${q.id}">${done ? '✔ ' : '❓ '}${esc(q.text)}</button>`;
+  }).join('');
+  const who = S.briefing.persona.split(',')[0];
+  return `<p class="mut small">${esc(ROOM_TEXT[7].diverge)}</p>${briefCard(true)}
+    <div class="card"><h3>🎤 Entrevista com ${esc(who)} ${prov ? '' : '<span class="mut small">(o Provocador pergunta)</span>'}</h3><div class="qlist">${qs}</div></div>
+    <div class="card"><h3>📓 Caderno de campo (${e.notes.length})</h3>${e.notes.length ? e.notes.slice().reverse().map(noteLine).join('') : '<p class="mut small">Ainda sem anotações. Façam a primeira pergunta.</p>'}</div>
+    ${e.asked.length >= MIN_ASKED ? facilBtn('Montar o Mapa da Empatia ▶', { t: 'toOrganize' }, 'good') : `<p class="mut small">Façam pelo menos ${MIN_ASKED} perguntas para avançar (${e.asked.length}/${MIN_ASKED}).</p>`}`;
+}
+function viewMap() {
+  const e = S.emp, esc_ = canDo('Escriba'), cur = canDo('Curador');
+  const nid = (id) => e.notes.find((n) => n.id === id);
+  const quadBtns = (n) => esc_ ? `<div class="qbtns">${Object.entries(QUADS).map(([k, q]) => `<button class="btn xs ${e.map[n.id] === k ? 'primary' : ''}" data-act="emp-place" data-id="${n.id}" data-quad="${k}" title="${esc(q.name)}">${q.emoji}</button>`).join('')}${e.map[n.id] ? `<button class="btn xs" data-act="emp-place" data-id="${n.id}" data-quad="">✕</button>` : ''}</div>` : '';
+  const markBtns = (n) => cur ? `<div class="qbtns"><button class="btn xs ${e.pains.includes(n.id) ? 'primary' : ''}" data-act="emp-mark" data-id="${n.id}" data-kind="${e.pains.includes(n.id) ? '' : 'dor'}">🔴 Dor</button><button class="btn xs ${e.gains.includes(n.id) ? 'primary' : ''}" data-act="emp-mark" data-id="${n.id}" data-kind="${e.gains.includes(n.id) ? '' : 'ganho'}">🟢 Ganho</button></div>` : '';
+  const flag = (n) => (e.pains.includes(n.id) ? ' 🔴' : e.gains.includes(n.id) ? ' 🟢' : '');
+  const loose = e.notes.filter((n) => !e.map[n.id]);
+  const grid = `<div class="empmap">${Object.entries(QUADS).map(([k, q]) => `<div class="eq ${k}"><b>${q.emoji} ${q.name}</b><span class="mut small">${esc(q.hint)}</span>${e.notes.filter((n) => e.map[n.id] === k).map((n) => `<div class="note sm">${esc(n.text)}${flag(n)}${quadBtns(n)}</div>`).join('')}</div>`).join('')}</div>`;
+  const w = esc_, ro = w ? '' : 'readonly';
+  const form = `<div class="card"><h3>💡 Insight ${w ? '' : '<span class="mut small">(o Escriba escreve)</span>'}</h3>
+    <label>Qual é a principal necessidade da persona?<input id="emp-need" data-emp="need" ${ro} maxlength="200" value="${esc(e.need)}"></label>
+    <label>Insight: "Percebemos que ___ porque ___"<textarea id="emp-insight" data-emp="insight" ${ro}>${esc(e.insight)}</textarea></label>
+    <label>"Como poderíamos…?" (guia as próximas salas)<textarea id="emp-hmw" data-emp="hmw" ${ro}>${esc(e.hmw)}</textarea></label></div>`;
+  return `<p class="mut small">${esc(ROOM_TEXT[7].organize)}</p>${grid}
+    <div class="card"><h3>📓 Anotações para posicionar (${loose.length})</h3>${loose.length ? loose.map((n) => `<div class="note">${esc(n.text)}${quadBtns(n)}</div>`).join('') : '<p class="mut small">Todas posicionadas.</p>'}</div>
+    <div class="card"><h3>🔴🟢 Dores (${e.pains.length}/3) e ganhos (${e.gains.length}/3) ${cur ? '' : '<span class="mut small">(o Curador escolhe)</span>'}</h3>${e.notes.map((n) => `<div class="note sm">${esc(n.text)}${flag(n)}${markBtns(n)}</div>`).join('')}</div>
+    ${form}${facilBtn('Encerrar sala e ver pontos ▶', { t: 'finish' }, 'good')}`;
 }
 
 // --- sala 6: prototipar ---
@@ -463,6 +515,7 @@ function viewValidate() {
 function viewOrganize() {
   const r = S.room, T = ROOM_TEXT[r];
   const finish = `${facilBtn('Encerrar sala e ver pontos ▶', { t: 'finish' }, 'good')}`;
+  if (r === 7) return viewMap();
   if (r === 6) return viewValidate();
   if (r === 5) return `<p class="mut small">${esc(T.organize)}</p>${matrixView()}${cardForm()}${checklist()}${finish}`;
   const hint = `<p class="mut small">${esc(T.organize)}</p>`;
@@ -494,8 +547,8 @@ function cardForm() {
 // --- resultado ---
 function viewResult() {
   const sc = S.scores[S.room]; if (!sc) return '';
-  const crit = { 5: CRIT5, 6: CRIT6 }[S.room] || CRIT;
-  const max = { 5: { card: 40, votes: 15, matrix: 15, why: 20, align: 10 }, 6: { proto: 25, test: 25, accept: 20, iter: 15, learn: 15 } }[S.room] || { fluency: 20, flex: 20, orig: 20, elab: 20, adher: 20 };
+  const crit = { 5: CRIT5, 6: CRIT6, 7: CRIT7 }[S.room] || CRIT;
+  const max = { 5: { card: 40, votes: 15, matrix: 15, why: 20, align: 10 }, 6: { proto: 25, test: 25, accept: 20, iter: 15, learn: 15 }, 7: { ask: 25, map: 25, mark: 20, insight: 25 } }[S.room] || { fluency: 20, flex: 20, orig: 20, elab: 20, adher: 20 };
   const rows = Object.entries(crit).map(([k, [name, unit, tip]]) => {
     const v = sc[k] ?? 0, mx = max[k];
     return `<tr><td><b>${name}</b><div class="pbar"><i style="width:${(v / mx) * 100}%"></i></div></td><td>${v}/${mx}</td></tr>`;
@@ -507,7 +560,7 @@ function viewResult() {
   if (sc.penOracle) mods.push(['Uso do Oráculo', `−${sc.penOracle}`, 'neg']);
   const worst = Object.keys(crit).map((k) => [k, (sc[k] ?? 0) / max[k]]).sort((a, b) => a[1] - b[1])[0];
   const c = sc.counts;
-  const counts = S.room === 6 ? `${c.tested}/${c.personas} personas testadas · ${c.asked} entrevistadas · aceitação ${c.acceptance}% · versão ${c.version}` : S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
+  const counts = S.room === 7 ? `${c.asked}/6 perguntas · ${c.right}/${c.notes} anotações no quadrante certo · ${c.good} acertos e ${c.bad} erros em dores e ganhos` : S.room === 6 ? `${c.tested}/${c.personas} personas testadas · ${c.asked} entrevistadas · aceitação ${c.acceptance}% · versão ${c.version}` : S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
   const stars = '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars);
   let action;
   if (sc.stars >= 1 || sc.passed) action = facilBtn(S.room === LAST_ROOM ? 'Abrir o Cofre 🏆' : 'Subir de elevador ▶', { t: 'next' });
@@ -528,7 +581,7 @@ async function viewFinalData() {
 function viewFinal() {
   setTimeout(viewFinalData, 50);
   const c = S.card;
-  const roomRows = Array.from({ length: LAST_ROOM }, (_, i) => i + 1).map((r) => { const sc = S.scores[r]; return `<tr><td>${r} · ${ROOMS[r].name}</td><td class="dots" style="font-size:14px">${sc ? '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars) : '-'}</td><td>${sc ? sc.total + (sc.passed ? ' (passe)' : '') : '-'}</td></tr>`; }).join('');
+  const roomRows = ORDER.map((r) => { const sc = S.scores[r]; return `<tr><td>${posOf(r)} · ${ROOMS[r].name}</td><td class="dots" style="font-size:14px">${sc ? '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars) : '-'}</td><td>${sc ? sc.total + (sc.passed ? ' (passe)' : '') : '-'}</td></tr>`; }).join('');
   return `<div class="card"><div class="bigstars">🏆</div><div class="bigscore">${S.total} pts</div></div>
     <div class="card brief"><h3>🃏 Ideia escolhida</h3><p><b>Problema:</b> ${esc(c.problem)}</p><p><b>Persona:</b> ${esc(c.persona)}</p><p><b>Solução:</b> ${esc(c.solution)}</p><p><b>Diferencial:</b> ${esc(c.diff)}</p><p><b>Primeiro teste:</b> ${esc(c.test)}</p><p><b>Por quê:</b> ${esc(c.why)}</p></div>
     <div class="card"><h3>Pontos por sala</h3><table class="score">${roomRows}${S.passes ? `<tr><td colspan="2">Passes usados (${S.passes})</td><td class="neg">−${S.passes * PASS_COST}</td></tr>` : ''}</table></div>
@@ -539,8 +592,8 @@ function viewFinal() {
 function reportText() {
   const b = S.briefing, c = S.card;
   const L = [`# Relatório do grupo ${S.name} (turma ${S.classCode})`, '', `**Briefing:** ${b.titulo}: ${b.persona}`, `**Dor:** ${b.dor}`, `**Restrição:** ${b.restricao}`, '', `**Pontuação total:** ${S.total}`, ''];
-  Array.from({ length: LAST_ROOM }, (_, i) => i + 1).forEach((r) => { const sc = S.scores[r]; L.push(`- Sala ${r} (${ROOMS[r].name}): ${sc ? `${sc.total} pts, ${sc.stars} estrela(s)${sc.passed ? ' [passe]' : ''}` : '-'}`); });
-  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', '## Protótipo e validação', `- Protótipo: ${S.proto.name} (${FIDELITIES[S.proto.fidelity] || '-'})`, `- Hipótese: ${S.proto.hypothesis}`, `- Características: ${S.chars.map((k) => CHARS[k]).join('; ')}`, `- Versão final: ${S.version}`, `- Decisão: ${S.learn.decision || '-'}. ${S.learn.why}`, `- Aprendemos: ${S.learn.learned}`, `- O que muda: ${S.learn.change}`, '', '## Ideias geradas');
+  ORDER.forEach((r) => { const sc = S.scores[r]; L.push(`- Sala ${posOf(r)} (${ROOMS[r].name}): ${sc ? `${sc.total} pts, ${sc.stars} estrela(s)${sc.passed ? ' [passe]' : ''}` : '-'}`); });
+  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', ...(S.emp.asked.length ? ['## Imersão e Mapa da Empatia', `- Necessidade: ${S.emp.need}`, `- Insight: ${S.emp.insight}`, `- Como poderíamos: ${S.emp.hmw}`, ''] : []), '## Protótipo e validação', `- Protótipo: ${S.proto.name} (${FIDELITIES[S.proto.fidelity] || '-'})`, `- Hipótese: ${S.proto.hypothesis}`, `- Características: ${S.chars.map((k) => CHARS[k]).join('; ')}`, `- Versão final: ${S.version}`, `- Decisão: ${S.learn.decision || '-'}. ${S.learn.why}`, `- Aprendemos: ${S.learn.learned}`, `- O que muda: ${S.learn.change}`, '', '## Ideias geradas');
   [1, 2, 3, 4].forEach((r) => { L.push(`### Sala ${r} · ${ROOMS[r].name}`); roomIdeas(r).forEach((i) => L.push(`- ${i.text} (${nameOf(i.author)}${i.source === 'oracle' ? (i.curated ? ', Oráculo curada' : ', Oráculo') : ''})`)); });
   return L.join('\n');
 }
@@ -577,6 +630,9 @@ panel.addEventListener('click', (e) => {
     }
     case 'open-vote': send({ t: 'finalists', ids: [...(ui.finalSel || [])] }); break;
     case 'vote': send({ t: 'vote', id, d: +b.dataset.d }); break;
+    case 'emp-ask': send({ t: 'interview', q: b.dataset.q }); break;
+    case 'emp-place': send({ t: 'empPlace', id: b.dataset.id, quad: b.dataset.quad }); break;
+    case 'emp-mark': send({ t: 'empMark', id: b.dataset.id, kind: b.dataset.kind }); break;
     case 'ask': send({ t: 'ask', persona: b.dataset.p, q: $(`#q-${b.dataset.p}`).value }); break;
     case 'copy-report': navigator.clipboard?.writeText(reportText()).then(() => toast('Relatório copiado!')); break;
   }
@@ -604,6 +660,7 @@ panel.addEventListener('input', (e) => {
   if (t.dataset.card) debounced('card-' + t.dataset.card, () => send({ t: 'card', [t.dataset.card]: t.value }));
   if (t.dataset.proto && t.tagName !== 'SELECT') debounced('proto-' + t.dataset.proto, () => send({ t: 'proto', [t.dataset.proto]: t.value }));
   if (t.dataset.step !== undefined) debounced('proto-steps', () => send({ t: 'proto', steps: [0, 1, 2].map((i) => $(`#pr-step${i}`)?.value || '') }));
+  if (t.dataset.emp) debounced('emp-' + t.dataset.emp, () => send({ t: 'empInsight', [t.dataset.emp]: t.value }));
   if (t.dataset.learn && t.tagName !== 'SELECT') debounced('learn-' + t.dataset.learn, () => send({ t: 'learn', [t.dataset.learn]: t.value }));
 });
 panel.addEventListener('keydown', (e) => {

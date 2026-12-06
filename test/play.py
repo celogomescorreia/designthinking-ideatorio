@@ -45,6 +45,27 @@ with sync_playwright() as p:
             pg = P[i % 2]; pg.fill('#ideaText', t); pg.press('#ideaText', 'Enter'); settle(0.2)
 
     click_any('Entrar no elevador'); settle(1.0); shot('00_elevador'); settle(1.6)
+    # ---- Sala 7 (Imersão, primeira do prédio)
+    click_any('Começar a fase')
+    for _ in range(6):
+        pg = has('[data-act="emp-ask"]:not([disabled])')[0]
+        pg.locator('[data-act="emp-ask"]:not([disabled])').first.click(); settle(0.4)
+    shot('00a_imersao_entrevista')
+    click_any('Montar o Mapa da Empatia'); settle(0.6)
+    esc = has('[data-act="emp-place"]')[0]
+    for _ in range(12):
+        btn = esc.locator('.card:has-text("para posicionar") [data-act="emp-place"][data-quad="diz"]')
+        if not btn.count(): break
+        btn.first.click(); settle(0.3)
+    cur = has('[data-act="emp-mark"]')[0]
+    cur.locator('[data-act="emp-mark"][data-kind="dor"]').nth(0).click(); settle(0.3)
+    cur.locator('[data-act="emp-mark"][data-kind="ganho"]').nth(2).click(); settle(0.3)
+    esc.fill('#emp-need', 'Organizar pedidos e pagamentos num só lugar'); settle(0.3)
+    esc.fill('#emp-insight', 'Percebemos que Júlia perde pedidos porque tudo fica espalhado em conversas e se sente envergonhada.'); settle(0.3)
+    esc.fill('#emp-hmw', 'Como poderíamos ajudar Júlia a organizar pedidos e pagamentos sem gastar com sistemas caros?'); settle(0.9)
+    shot('00b_imersao_mapa', esc)
+    click_any('Encerrar sala'); settle(0.5); shot('00c_imersao_resultado')
+    click_any('Subir de elevador'); settle(3.0)
     # ---- Sala 1
     click_any('Começar a fase')
     add_ideas(['Cardápio fixo com número de pedido', 'Planilha simples com os pedidos da semana', 'Etiquetas de cor no WhatsApp Business',

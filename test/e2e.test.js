@@ -53,9 +53,26 @@ assert.equal(a1.s.briefing.id, 'julia');
 assert.equal(b1.s.members.length, 1);
 
 // quem é quem
-const fac = () => (a1.s.members[(0 + Math.max(0, a1.s.room - 1)) % 2].pid === a1.pid ? a1 : a2);
+const ROLES = ['Facilitador', 'Escriba', 'Provocador', 'Curador'];
+const ORDER = [7, 1, 2, 3, 4, 5, 6];
+const pos = (room) => ORDER.indexOf(room) + 1;
+const holderOf = (c, role) => c.s.members[(ROLES.indexOf(role) + Math.max(0, pos(c.s.room) - 1)) % c.s.members.length].pid;
+const fac = () => (holderOf(a1, 'Facilitador') === a1.pid ? a1 : a2);
+// Sala de Imersão (primeira): faz 3 perguntas, passa com 0 estrela (custa 15) e sobe para a sala 1
+async function imersao(clients) {
+  const by = (role) => clients.find((c) => c.pid === holderOf(clients[0], role));
+  by('Facilitador').send({ t: 'begin' }); await sleep(150);
+  for (const q of ['dia', 'dificil', 'tentou']) { by('Provocador').send({ t: 'interview', q }); await sleep(80); }
+  by('Facilitador').send({ t: 'toOrganize' }); await sleep(150);
+  by('Facilitador').send({ t: 'finish' }); await sleep(250);
+  assert.equal(clients[0].s.phase, 'result');
+  by('Facilitador').send({ t: sc0(clients[0]) }); await sleep(200);
+  assert.equal(clients[0].s.room, 1);
+}
+const sc0 = (c) => (c.s.scores[7].stars >= 1 ? 'next' : 'pass');
 a1.send({ t: 'start' }); await sleep(200);
-assert.equal(a1.s.room, 1); assert.equal(a2.s.room, 1);
+assert.equal(a1.s.room, 7); assert.equal(a2.s.room, 7);
+await imersao([a1, a2]);
 fac().send({ t: 'begin' }); await sleep(200);
 assert.equal(a1.s.phase, 'diverge');
 assert.ok(a1.s.timerTotal <= 70, 'fator de tempo aplicado: ' + a1.s.timerTotal);
@@ -68,7 +85,7 @@ assert.equal(a2.s.ideas.length, 5);
 assert.equal(a2.s.oracle[1], 1);
 
 // B repete uma ideia parecida -> originalidade
-b1.send({ t: 'start' }); await sleep(100); b1.send({ t: 'begin' }); await sleep(100);
+b1.send({ t: 'start' }); await sleep(100); await imersao([b1]); b1.send({ t: 'begin' }); await sleep(100);
 b1.send({ t: 'idea', text: 'Cardápio fixo com número do pedido' });
 await sleep(300);
 
@@ -102,6 +119,7 @@ const a2b = mk('Os Criativos', 'pid-bbbbbbbb', 'Bia');
 await sleep(500);
 assert.equal(a2b.s.members.length, 2);
 assert.equal(a2b.s.room, 1);
+assert.ok(a2b.s.emp.asked.length === 3, 'estado da imersão persiste');
 
 // turma inexistente
 const bad = new WebSocket(`${WS}/ws/team?class=NAOEXISTE&team=x`);

@@ -1,15 +1,15 @@
 # 💡 Ideatório · Laboratório de Criatividade
 
-Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 6 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
+Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 7 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
 
 | Sala | Técnica | Tópico da pauta |
 |---|---|---|
 | 1 · Tempestade | Brainstorming | Técnicas de criatividade, ideação |
-| 2 · Oficina SCAMPER | SCAMPER | Técnicas de criatividade |
-| 3 · Sala dos Chapéus | Seis Chapéus | Cocriação, avaliação de ideias |
-| 4 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
-| 5 · Sala de Cocriação | Votação + matriz impacto x esforço + cartão da ideia | Cocriação, validação, do conceito ao projeto |
-| 6 · Laboratório de Protótipos | Protótipo barato + 3 personas simuladas por briefing (reação, entrevista, versão 2, aprendizados) | Prototipação e validação de ideias |
+| 3 · Oficina SCAMPER | SCAMPER | Técnicas de criatividade |
+| 4 · Sala dos Chapéus | Seis Chapéus | Cocriação, avaliação de ideias |
+| 5 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
+| 6 · Sala de Cocriação | Votação + matriz impacto x esforço + cartão da ideia | Cocriação, validação, do conceito ao projeto |
+| 7 · Laboratório de Protótipos | Protótipo barato + 3 personas simuladas por briefing (reação, entrevista, versão 2, aprendizados) | Prototipação e validação de ideias |
 
 O briefing (persona, dor, restrição) cobre pesquisa/personas; o **Oráculo** (IA simulada) cobre IA Generativa aplicada a Design Thinking.
 
@@ -69,6 +69,7 @@ Para deploy automático a cada push, use a integração *Workers Builds* da Clou
 
 ## Personalizar
 
+- **Imersão** (andar 1, id interno 7): entrevistas e anotações de campo em `src/empatia.js` (12 anotações por briefing; o gabarito fica só no servidor). A ordem dos andares é `ORDER` em `shared.js`; os ids das salas não mudam.
 - **Personas de teste** (sala 6): `src/personas.js` (3 por briefing, com regras de reação e falas) e características/perguntas em `shared.js`.
 - **Briefings**: `public/js/shared.js` (`BRIEFINGS`) e as respostas do Oráculo para cada um em `src/oracle.js`.
 - **Oráculo**: as primeiras ideias de cada lista são genéricas de propósito ("crie um app"), para a turma discutir o valor da curadoria humana.

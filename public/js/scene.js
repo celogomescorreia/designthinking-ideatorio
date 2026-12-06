@@ -1,9 +1,9 @@
 // Cena isométrica desenhada em canvas: prédio (hub), salas, avatares, post-its voando, confete.
-import { ROOMS, HATS, HAT_KEYS, LENSES } from './shared.js';
+import { ROOMS, HATS, HAT_KEYS, LENSES, ORDER, posOf, QUADS } from './shared.js';
 
 const TW = 64, TH = 32;
 const ROLE_EMOJI = { Facilitador: '⏱️', Escriba: '✍️', Provocador: '💡', Curador: '🗂️' };
-const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Protótipos', 'Cofre'];
+const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Protótipos', 'Imersão', 'Cofre'];
 
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const css = (a, al = 1) => `rgba(${a[0] | 0},${a[1] | 0},${a[2] | 0},${al})`;
@@ -51,7 +51,7 @@ export function createScene(canvas) {
     const prevS = S;
     S = s; me = meInfo;
     if (first) {
-      st.prevRoom = s.room; st.prevPhase = s.phase; st.elev = s.room;
+      st.prevRoom = s.room; st.prevPhase = s.phase; st.elev = posOf(s.room);
       st.seen = new Set(s.ideas.map((i) => i.id));
       st.lastJudge = s.lastJudge?.ts || 0;
       resize();
@@ -67,7 +67,7 @@ export function createScene(canvas) {
         }
       }
       if (s.room !== st.prevRoom) {
-        if (s.room > st.prevRoom) { st.trans = { from: st.prevRoom, to: s.room, t0: now() }; st.elev = st.prevRoom; }
+        if (posOf(s.room) > posOf(st.prevRoom)) { st.trans = { from: st.prevRoom, to: s.room, t0: now() }; st.elev = posOf(st.prevRoom); }
         st.prevRoom = s.room;
       }
       if (s.phase === 'result' && st.prevPhase !== 'result' && (s.scores[s.room]?.stars || 0) > 0) spawnConfetti();
@@ -239,7 +239,7 @@ export function createScene(canvas) {
 
   function ROLE_ROLES(pid) {
     // mesma regra do servidor (rotação por sala)
-    const n = S.members.length; const shift = Math.max(0, S.room - 1);
+    const n = S.members.length; const shift = Math.max(0, posOf(S.room) - 1);
     return ['Facilitador', 'Escriba', 'Provocador', 'Curador'].filter((r, i) => S.members[(i + shift) % n]?.pid === pid);
   }
 
@@ -294,6 +294,27 @@ export function createScene(canvas) {
         planeText(String(n + 1), 0, (y0 + y1) / 2, (zt + zb) / 2, 'y', 18, idea ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.45)');
       }
     }
+    if (room === 7) {
+      // Mapa da Empatia na parede: 4 quadrantes e anotações como post-its
+      poly([P(0, 0.9, 122), P(0, 6.1, 122), P(0, 6.1, 40), P(0, 0.9, 40)], 'rgba(10,12,35,.55)', 'rgba(255,255,255,.4)', 1.5);
+      const cols = { diz: '#ffd43b', pensa: '#74c0fc', faz: '#69db7c', sente: '#ff8787' };
+      Object.keys(QUADS).forEach((q, n) => {
+        const y0 = 0.95 + (n % 2) * 2.6, z0 = 120 - Math.floor(n / 2) * 40;
+        poly([P(0, y0, z0), P(0, y0 + 2.5, z0), P(0, y0 + 2.5, z0 - 38), P(0, y0, z0 - 38)], 'rgba(255,255,255,.07)', 'rgba(255,255,255,.25)');
+        planeText(QUADS[q].name.toUpperCase(), 0, y0 + 1.25, z0 - 6, 'y', 9, 'rgba(255,255,255,.8)', 'center', '800');
+        S.emp.notes.filter((x) => S.emp.map[x.id] === q).slice(0, 4).forEach((x, i) => {
+          const yy = y0 + 0.25 + (i % 2) * 1.15, zz = z0 - 12 - Math.floor(i / 2) * 12;
+          poly([P(0, yy, zz), P(0, yy + 1.0, zz), P(0, yy + 1.0, zz - 10), P(0, yy, zz - 10)], cols[q]);
+        });
+      });
+      // persona entrevistada no tapete
+      const pp = P(5.2, 3.5, 0), name = S.briefing.persona.split(',')[0];
+      c.fillStyle = '#15aabf'; c.beginPath(); c.arc(pp.x, pp.y - 30 * k, 14 * k, 0, 7); c.fill();
+      c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(pp.x - 10 * k, pp.y - 16 * k, 20 * k, 22 * k);
+      c.font = `${18 * k}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('🙂', pp.x, pp.y - 30 * k);
+      c.font = `800 ${9 * k}px system-ui`; c.fillText(name, pp.x, pp.y + 14 * k);
+      if (S.emp.asked.length) { c.font = `${16 * k}px system-ui`; c.fillText('💬', pp.x + 14 * k, pp.y - 52 * k - Math.sin(t * 3) * 3 * k); }
+    }
     if (room === 6) {
       // painel de storyboard na parede e personas de teste em pé
       poly([P(0, 0.9, 120), P(0, 6.1, 120), P(0, 6.1, 56), P(0, 0.9, 56)], 'rgba(10,12,35,.55)', 'rgba(255,255,255,.4)', 1.5);
@@ -337,19 +358,21 @@ export function createScene(canvas) {
 
   // ---------- prédio (hub) ----------
   function drawHub(t) {
-    const LH = 64, L = 8;
-    k = Math.min(W / 360, H / 790);
-    ox = W / 2 - 30 * k; oy = (H - 770 * k) / 2 + 570 * k;
+    const LH = 64, L = ORDER.length + 2;
+    k = Math.min(W / 360, H / 860);
+    ox = W / 2 - 30 * k; oy = (H - 840 * k) / 2 + 635 * k;
     // chão
     poly([P(-2.2, -2.2), P(7, -2.2), P(7, 7), P(-2.2, 7)], 'rgba(255,255,255,.06)');
-    const target = S.phase === 'final' ? 7 : S.room;
+    const target = S.phase === 'final' ? L - 1 : posOf(S.room);
+    const here_ = posOf(S.room);
     st.elev += (target - st.elev) * Math.min(1, st.dt * 2.2);
-    const doneRoom = (lv) => S.scores[lv];
+    const doneRoom = (lv) => S.scores[ORDER[lv - 1]];
     for (let lv = 0; lv < L; lv++) {
       const z0 = lv * LH, h = LH - 5;
-      const base = lv === 0 ? '#868e96' : lv === 7 ? '#fab005' : ROOMS[lv].color;
-      const locked = lv > S.room && S.phase !== 'final';
-      const here = lv === S.room;
+      const rid = lv >= 1 && lv <= ORDER.length ? ORDER[lv - 1] : 0;
+      const base = lv === 0 ? '#868e96' : lv === L - 1 ? '#fab005' : ROOMS[rid].color;
+      const locked = lv > here_ && S.phase !== 'final';
+      const here = lv === here_;
       const topC = locked ? mix(base, '#1b1f4a', 0.6) : mix(base, '#ffffff', 0.2);
       const leftC = locked ? mix(base, '#1b1f4a', 0.75) : mix(base, '#000000', 0.16);
       const rightC = locked ? mix(base, '#10122b', 0.85) : mix(base, '#000000', 0.4);
@@ -363,7 +386,7 @@ export function createScene(canvas) {
       }
       if (here) { c.save(); c.shadowColor = '#fff'; c.shadowBlur = 18 * k; poly([P(0, 4, z0 + h), P(4, 4, z0 + h), P(4, 4, z0), P(0, 4, z0)], null, '#ffffff', 3); c.restore(); }
       // rótulo
-      let label = lv === 0 ? 'LOBBY' : lv === 7 ? 'COFRE' : `${lv} · ${ROOM_SHORT[lv].toUpperCase()}`;
+      let label = lv === 0 ? 'LOBBY' : lv === L - 1 ? 'COFRE' : `${lv} · ${ROOM_SHORT[rid].toUpperCase()}`;
       // texto na face direita (plano x=4)
       planeText(label, 4, 2.5, z0 + h / 2 + 4, 'y', 13, locked ? 'rgba(255,255,255,.5)' : '#fff');
       const sc = doneRoom(lv);
