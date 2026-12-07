@@ -53,8 +53,10 @@
         <label>Tempo das fases<select id="cTime">
           <option value="0.25">Teste rápido (25%)</option><option value="0.5">Curto (50%)</option><option value="1">Normal (100%)</option><option value="1.5">Longo (150%)</option><option value="2">Dobro (200%)</option></select></label>
         <label style="min-width:140px"><span>Oráculo (IA simulada)</span><select id="cOracle"><option value="1">Ligado</option><option value="0">Desligado</option></select></label>
+        <label style="min-width:150px"><span>Originalidade</span><select id="cOrig"><option value="rigoroso">Rigoroso</option><option value="padrao">Padrão</option><option value="flexivel">Flexível</option></select></label>
         <div class="mut small grow">O briefing vale para novos grupos. Grupos já criados mantêm o seu.</div>
       </div>
+      <div class="card small" id="origInfo" style="margin-bottom:10px"></div>
       <div class="bar"><h2 style="margin:0">Equipes (<span id="tcount">0</span>)</h2><span class="mut small">atualiza em tempo real</span></div>
       <div class="tgrid" id="teams"></div>
       <div class="card" style="margin-top:14px"><h3>🏅 Ranking</h3><table class="score rank" id="rank"></table></div>

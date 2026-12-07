@@ -75,6 +75,7 @@ Para deploy automático a cada push, use a integração *Workers Builds* da Clou
 - **Personas de teste** (sala 6): `src/personas.js` (3 por briefing, com regras de reação e falas) e características/perguntas em `shared.js`.
 - **Briefings**: `public/js/shared.js` (`BRIEFINGS`) e as respostas do Oráculo para cada um em `src/oracle.js`.
 - **Oráculo**: as primeiras ideias de cada lista são genéricas de propósito ("crie um app"), para a turma discutir o valor da curadoria humana.
+- **Originalidade**: o professor escolhe o nível da turma (Rigoroso 35%, Padrão 50%, Flexível 70% de semelhança) em `ORIG_LEVELS` (`shared.js`); a semelhança de cada ideia fica guardada, então o botão "Recalcular" do painel reaplica o nível às salas já pontuadas. Ajustes manuais por ideia sempre prevalecem.
 - **Tempos, pesos e custos**: `ROOMS`, `ORACLE_COST`, `PASS_COST`, `STAR_STEPS` em `shared.js`; fórmulas em `scoreRoom` (`src/game.js`).
 
 ## Limitações do protótipo

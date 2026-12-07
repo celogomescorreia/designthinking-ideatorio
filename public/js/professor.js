@@ -1,4 +1,4 @@
-import { ROOMS, BRIEFINGS, ORDER, posOf, FINAL_ROOM, CHARS, FIDELITIES } from './shared.js';
+import { ORIG_LEVELS, ROOMS, BRIEFINGS, ORDER, posOf, FINAL_ROOM, CHARS, FIDELITIES } from './shared.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,8 +34,8 @@ function connect() {
 
 function cfgInit() {
   $('#cBrief').innerHTML = `<option value="random">Sorteado por grupo</option>${BRIEFINGS.map((b) => `<option value="${b.id}">${esc(b.titulo)} (${esc(b.persona.split(',')[0])})</option>`).join('')}`;
-  const send = () => ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'config', config: { briefingId: $('#cBrief').value, timeScale: Number($('#cTime').value), oracle: $('#cOracle').value === '1' } }));
-  ['#cBrief', '#cTime', '#cOracle'].forEach((s) => $(s).addEventListener('change', send));
+  const send = () => ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'config', config: { briefingId: $('#cBrief').value, timeScale: Number($('#cTime').value), oracle: $('#cOracle').value === '1', originality: $('#cOrig').value } }));
+  ['#cBrief', '#cTime', '#cOracle', '#cOrig'].forEach((s) => $(s).addEventListener('change', send));
 }
 cfgInit();
 
@@ -52,13 +52,30 @@ document.addEventListener('click', (e) => {
   ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'resetTeam', code: b.dataset.reset }));
 });
 
+// Quantas ideias já avaliadas cada nível marcaria como repetidas (ideias sem ajuste manual do professor).
+function origInfo() {
+  const ideas = data.teams.flatMap((t) => t.ideas).filter((i) => i.sim !== undefined && !(i.source === 'oracle' && !i.curated));
+  const cur = data.config.originality || 'padrao';
+  const n = (thr) => ideas.filter((i) => i.sim >= thr).length;
+  const parts = Object.entries(ORIG_LEVELS).map(([k, l]) => `<span style="${k === cur ? 'font-weight:900;color:var(--acc)' : ''}">${l.name}: <b>${n(l.thr)}</b> repetidas</span>`).join(' · ');
+  $('#origInfo').innerHTML = ideas.length
+    ? `🔎 Com as <b>${ideas.length}</b> ideias já comparadas: ${parts}. <button class="btn sm" id="recalc">↻ Recalcular salas já pontuadas</button> <span class="mut">O nível vale para os grupos que encerrarem salas daqui para frente; o botão aplica também às salas que já foram pontuadas. Ajustes feitos por ideia são mantidos.</span>`
+    : '🔎 Ainda não há ideias comparadas. Quando os grupos encerrarem as salas, mostro quantas ideias cada nível marcaria como repetidas.';
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id !== 'recalc') return;
+  if (confirm('Recalcular a originalidade das salas já pontuadas com o nível escolhido? Os pontos e as estrelas dos grupos podem mudar.')) ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'recalcOrig' }));
+});
+
 function render() {
   const c = data.config;
   if (document.activeElement?.tagName !== 'SELECT') {
+    $('#cOrig').value = c.originality || 'padrao';
     $('#cBrief').value = c.briefingId; $('#cOracle').value = c.oracle ? '1' : '0';
     const opts = [...$('#cTime').options].map((o) => Number(o.value));
     $('#cTime').value = String(opts.includes(c.timeScale) ? c.timeScale : 1);
   }
+  origInfo();
   if (document.activeElement?.matches?.('[data-orig]')) return; // não fecha o seletor aberto
   $('#tcount').textContent = data.teams.length;
   const byName = [...data.teams].sort((a, b) => a.name.localeCompare(b.name));

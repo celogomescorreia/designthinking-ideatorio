@@ -2,7 +2,7 @@
 // com todos os alunos do grupo (usando a API de hibernação, então ocioso não custa nada).
 import { DurableObject } from 'cloudflare:workers';
 import { BRIEFINGS } from '../public/js/shared.js';
-import { newTeam, addMember, act, view, summary, setOrig } from './game.js';
+import { newTeam, addMember, act, view, summary, setOrig, recalcOrig } from './game.js';
 
 const stubFor = (env, code) => env.CLASS.get(env.CLASS.idFromName(code));
 
@@ -59,6 +59,11 @@ export class TeamRoom extends DurableObject {
       const r = this.s ? setOrig(this.s, id, value) : { ok: false };
       if (r.ok) { await this.persist(); this.push(); this.report(); }
       return new Response(JSON.stringify(r), { headers: { 'content-type': 'application/json' } });
+    }
+    if (url.hostname === 'team-internal' && url.pathname === '/recalc' && req.method === 'POST') {
+      const { level } = await req.json();
+      if (this.s) { recalcOrig(this.s, level); await this.persist(); this.push(); this.report(); }
+      return new Response(JSON.stringify({ ok: !!this.s }), { headers: { 'content-type': 'application/json' } });
     }
     const classCode = url.searchParams.get('class');
     const code = url.searchParams.get('team');
@@ -137,7 +142,7 @@ export class TeamRoom extends DurableObject {
     const msg = { ...m, others: undefined };
     if (m.t === 'finish') msg.others = await this.fetchOthers(this.s.room);
 
-    const ctx = { now: Date.now(), online: this.online(), scale: cfg.timeScale || 1, oracleOn: cfg.oracle !== false };
+    const ctx = { now: Date.now(), online: this.online(), scale: cfg.timeScale || 1, oracleOn: cfg.oracle !== false, orig: cfg.originality || 'padrao' };
     const res = act(this.s, att.pid, msg, ctx);
     if (!res.ok) {
       ws.send(JSON.stringify({ t: 'error', error: res.error }));

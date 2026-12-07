@@ -2,7 +2,7 @@
 import {
   ROLES, ROOMS, LENSES, HATS, HAT_KEYS, MEMBER_COLORS, MAX_MEMBERS,
   ORACLE_COST, PASS_COST, STAR_STEPS, BRIEFINGS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS,
-  ORDER, posOf, EMP_QUESTIONS, MIN_ASKED, QUADS, PMC_MARCOS, PMC_RISCOS,
+  ORDER, posOf, EMP_QUESTIONS, MIN_ASKED, QUADS, PMC_MARCOS, PMC_RISCOS, ORIG_LEVELS,
 } from '../public/js/shared.js';
 import { ORACLE, PROVOCATIONS, ANALOGIES } from './oracle.js';
 import { PERSONAS, react, publicPersonas } from './personas.js';
@@ -121,6 +121,35 @@ export const starsFor = (pts) => STAR_STEPS.filter((x) => pts >= x).length;
 
 // Originalidade efetiva de uma ideia: o ajuste do professor vale mais que o veredito automático.
 const origOf = (i) => (i.origOverride === 'original' ? true : i.origOverride === 'repetida' ? false : i.autoOrig !== false);
+export const thrOf = (level) => (ORIG_LEVELS[level] || ORIG_LEVELS.padrao).thr;
+
+// Recalcula a originalidade de uma sala já pontuada com um limite de semelhança (usa a semelhança guardada).
+function recountOrig(s, room, thr) {
+  const sc = s.scores[room];
+  if (!sc || !sc.counts) return;
+  const seen = new Set();
+  let originals = 0;
+  for (const x of roomIdeas(s, room)) {
+    const k = norm(x.text);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    if (x.sim !== undefined) x.autoOrig = x.sim < thr;
+    if (!(x.source === 'oracle' && !x.curated) && origOf(x)) originals++;
+  }
+  const orig = clamp(originals * 5, 0, 20);
+  sc.total = clamp(sc.total + (orig - sc.orig), 0, 100);
+  sc.orig = orig; sc.counts.originals = originals;
+  sc.stars = starsFor(sc.total);
+  sc.thr = thr;
+  sc.profAdjusted = true;
+}
+
+// O professor muda a sensibilidade e recalcula as salas de ideação que o grupo já pontuou.
+export function recalcOrig(s, level) {
+  const thr = thrOf(level);
+  for (const room of [1, 2, 3, 4]) recountOrig(s, room, thr);
+  return ok;
+}
 
 // O professor ajusta a originalidade de uma ideia (salas 1 a 4). Se a sala já foi pontuada, recalcula.
 export function setOrig(s, ideaId, value) {
@@ -128,26 +157,11 @@ export function setOrig(s, ideaId, value) {
   if (!i || i.room < 1 || i.room > 4) return err('Ideia não encontrada.');
   if (!['original', 'repetida', ''].includes(value)) return err('Valor inválido.');
   if (value) i.origOverride = value; else delete i.origOverride;
-  const sc = s.scores[i.room];
-  if (sc && sc.counts) {
-    const seen = new Set();
-    let originals = 0;
-    for (const x of roomIdeas(s, i.room)) {
-      const k = norm(x.text);
-      if (!k || seen.has(k)) continue;
-      seen.add(k);
-      if (!(x.source === 'oracle' && !x.curated) && origOf(x)) originals++;
-    }
-    const orig = clamp(originals * 5, 0, 20);
-    sc.total = clamp(sc.total + (orig - sc.orig), 0, 100);
-    sc.orig = orig; sc.counts.originals = originals;
-    sc.stars = starsFor(sc.total);
-    sc.profAdjusted = true;
-  }
+  recountOrig(s, i.room, s.scores[i.room]?.thr ?? 0.5);
   return ok;
 }
 
-function scoreRoom(s, room, others, timeBonus) {
+function scoreRoom(s, room, others, timeBonus, thr = 0.5) {
   if (room === 8) return scorePmc(s, timeBonus);
   if (room === 7) return scoreEmpatia(s, timeBonus);
   if (room === 5) return scoreCocriacao(s, timeBonus);
@@ -170,7 +184,9 @@ function scoreRoom(s, room, others, timeBonus) {
   let originals = 0;
   for (const i of items) {
     // guarda o veredito automático para o professor poder conferir e ajustar
-    i.autoOrig = !otherTokens.some((o) => jaccard(tokens(i.text), o) >= 0.5);
+    const t = tokens(i.text);
+    i.sim = Math.round(Math.max(0, ...otherTokens.map((o) => jaccard(t, o))) * 100) / 100;
+    i.autoOrig = i.sim < thr;
     if (w(i) < 1) continue;
     if (origOf(i)) originals++;
   }
@@ -200,7 +216,7 @@ function scoreRoom(s, room, others, timeBonus) {
   const raw = fluency + flex + orig + elab + adher + balance + time - penJudge - penOracle;
   const total = clamp(Math.round(raw), 0, 100);
   return {
-    fluency, flex, orig, elab, adher, balance, time, penJudge, penOracle, total, stars: starsFor(total),
+    fluency, flex, orig, elab, adher, balance, time, penJudge, penOracle, total, stars: starsFor(total), thr,
     counts: { ideas: items.length, themes: themes.size, originals, detailed: detailed.length, oracle: items.filter((i) => i.source === 'oracle').length, checks },
   };
 }
@@ -701,7 +717,7 @@ const A = {
     if (s.room === 1 && roomIdeas(s, 1).length && !s.picks.length) return err('O Curador precisa escolher (⭐) até 3 ideias para as próximas salas.');
     const left = Math.max(0, (s.timerEnd - ctx.now) / 1000);
     const timeBonus = left >= Math.min(60, 0.33 * s.timerTotal);
-    s.scores[s.room] = { ...scoreRoom(s, s.room, m.others, timeBonus), left: Math.round(left) };
+    s.scores[s.room] = { ...scoreRoom(s, s.room, m.others, timeBonus, thrOf(ctx.orig)), left: Math.round(left) };
     s.phase = 'result';
     s.timerEnd = 0;
     return ok;
@@ -756,7 +772,7 @@ export function summary(s, online) {
     code: s.code, name: s.name, room: s.room, phase: s.phase, total: totalScore(s),
     briefingId: s.briefingId, passes: s.passes, scores: s.scores, card: s.card,
     members: s.members.map((m) => ({ name: m.name, color: m.color, online: online.has(m.pid) })),
-    ideas: s.ideas.map((i) => ({ id: i.id, auto: i.autoOrig, ov: i.origOverride || '', room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
+    ideas: s.ideas.map((i) => ({ id: i.id, auto: i.autoOrig, sim: i.sim, ov: i.origOverride || '', room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
     finalists: s.finalists, updated: Date.now(),
     proto: s.proto.name ? { ...s.proto, chars: s.chars, version: s.version } : null,
     learn: s.proto.name ? s.learn : null,

@@ -36,6 +36,12 @@ export const ROOMS = [
 ];
 
 // Sala 8: marcos e riscos do Project Model Canvas.
+// Sensibilidade da originalidade: uma ideia é "repetida" quando a semelhança com a de outro grupo chega ao limite.
+export const ORIG_LEVELS = {
+  rigoroso: { name: 'Rigoroso', thr: 0.35 },
+  padrao: { name: 'Padrão', thr: 0.5 },
+  flexivel: { name: 'Flexível', thr: 0.7 },
+};
 export const PMC_MARCOS = 3;
 export const PMC_RISCOS = 3;
 

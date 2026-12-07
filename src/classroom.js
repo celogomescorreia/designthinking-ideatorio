@@ -6,7 +6,7 @@ import { BRIEFINGS } from '../public/js/shared.js';
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
-const DEFAULT_CONFIG = { briefingId: 'random', timeScale: 1, oracle: true };
+const DEFAULT_CONFIG = { briefingId: 'random', timeScale: 1, oracle: true, originality: 'padrao' };
 
 export class ClassRoom extends DurableObject {
   constructor(ctx, env) {
@@ -107,10 +107,21 @@ export class ClassRoom extends DurableObject {
       const ids = ['random', ...BRIEFINGS.map((b) => b.id)];
       if (ids.includes(c.briefingId)) this.d.config.briefingId = c.briefingId;
       if (typeof c.oracle === 'boolean') this.d.config.oracle = c.oracle;
+      if (['rigoroso', 'padrao', 'flexivel'].includes(c.originality)) this.d.config.originality = c.originality;
       const ts = Number(c.timeScale);
       if (ts >= 0.1 && ts <= 3) this.d.config.timeScale = ts;
       await this.save();
       this.broadcast();
+    }
+    if (m.t === 'recalcOrig') {
+      // Recalcula, com o nível atual da turma, a originalidade das salas que os grupos já pontuaram.
+      const level = this.d.config.originality || 'padrao';
+      await Promise.all(Object.keys(this.d.teams).map(async (code) => {
+        try {
+          const stub = this.env.TEAM.get(this.env.TEAM.idFromName(`${this.d.code}:${code}`));
+          await stub.fetch('https://team-internal/recalc', { method: 'POST', body: JSON.stringify({ level }) });
+        } catch { /* segue com os outros grupos */ }
+      }));
     }
     if (m.t === 'setOrig') {
       const code = String(m.code || '');

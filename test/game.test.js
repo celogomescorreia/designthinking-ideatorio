@@ -1,6 +1,6 @@
 // Teste da lógica do jogo: simula um grupo de 3 jogando as 5 salas.
 import assert from 'node:assert/strict';
-import { newTeam, addMember, act, rolesOf, holderOf, totalScore, view, setOrig } from '../src/game.js';
+import { newTeam, addMember, act, rolesOf, holderOf, totalScore, view, setOrig, recalcOrig } from '../src/game.js';
 import { EMP, truthOf } from '../src/empatia.js';
 
 const s = newTeam({ classCode: 'T1', code: 'g1', name: 'Grupo 1', briefingId: 'marina' });
@@ -80,6 +80,20 @@ console.log('Sala 1', sc);
   assert.equal(s.scores[1].total, before.total);
   assert.equal(setOrig(s, vict.id, 'xx').ok, false);
   assert.equal(setOrig(s, 99999, 'original').ok, false);
+}
+// sensibilidade da originalidade por turma: a semelhança guardada decide, sem precisar das ideias dos outros
+{
+  const x = s.ideas.find((i) => i.room === 1 && i.source === 'human' && !i.origOverride && i.sim === 0);
+  assert.ok(x, 'ideia sem semelhança guardada');
+  x.sim = 0.6;
+  assert.ok(recalcOrig(s, 'flexivel').ok);
+  const flex = s.scores[1].counts.originals;
+  assert.equal(x.autoOrig, true); assert.equal(s.scores[1].thr, 0.7);
+  recalcOrig(s, 'rigoroso');
+  assert.equal(x.autoOrig, false); assert.equal(s.scores[1].thr, 0.35);
+  assert.equal(flex - s.scores[1].counts.originals, 1);
+  recalcOrig(s, 'padrao'); assert.equal(x.autoOrig, false); // 0.6 >= 0.5
+  x.sim = 0; recalcOrig(s, 'padrao');
 }
 assert.ok(sc.total > 0 && sc.penOracle === 10 && sc.penJudge === 2);
 assert.ok(sc.stars >= 0);

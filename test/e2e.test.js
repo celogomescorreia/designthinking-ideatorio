@@ -35,7 +35,7 @@ assert.equal(none.exists, false);
 
 const teacher = client(`${WS}/ws/class?class=${CODE}&key=segredo`);
 await teacher.open;
-teacher.send({ t: 'config', config: { briefingId: 'julia', timeScale: 0.2, oracle: true } });
+teacher.send({ t: 'config', config: { briefingId: 'julia', timeScale: 0.2, oracle: true, originality: 'rigoroso' } });
 
 // 2) dois grupos
 const mk = (team, pid, name) => {
@@ -118,6 +118,17 @@ assert.equal(b1.s.scores[1].counts.originals, 0, 'ideia parecida com a do outro 
   assert.equal(b1.s.scores[1].total, before + 5);
   assert.equal(b1.s.scores[1].profAdjusted, true);
   assert.equal(teacher.cls.teams.find((x) => x.name === 'Time B').ideas.find((i) => i.id === idea.id).ov, 'original');
+}
+
+// sensibilidade: o painel mostra a semelhança e o recálculo da turma muda o limite dos grupos
+{
+  assert.equal(teacher.cls.config.originality, 'rigoroso');
+  const tb = teacher.cls.teams.find((x) => x.name === 'Time B');
+  assert.ok(tb.ideas.some((i) => typeof i.sim === 'number'), 'painel traz a semelhança');
+  assert.equal(b1.s.scores[1].thr, 0.35);
+  teacher.send({ t: 'config', config: { originality: 'flexivel' } }); await sleep(300);
+  teacher.send({ t: 'recalcOrig' }); await sleep(600);
+  assert.equal(b1.s.scores[1].thr, 0.7);
 }
 
 // professor enxerga
