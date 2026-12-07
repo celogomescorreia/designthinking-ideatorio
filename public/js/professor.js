@@ -148,6 +148,21 @@ function teamCard(t) {
     <div class="mut small">${where} · ${phase}</div><div class="prog">${prog}</div>
     <div class="members">${t.members.map((m) => `<span class="mem ${m.online ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}</span>`).join('')}</div>
     <div class="small mut">${scores || 'Sem salas concluídas'}</div>
+    ${t.feedback && (t.feedback.rating || t.feedback.text) ? `<div class="small" style="margin-top:6px">💬 ${['', '😕', '😐', '🙂', '😄', '🤩'][t.feedback.rating || 0]} ${esc(t.feedback.text)}</div>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn sm danger" data-reset="${esc(t.code)}" data-name="${esc(t.name)}">↺ Zerar grupo</button><button class="btn sm danger" data-clear="${esc(t.code)}" data-name="${esc(t.name)}">👥 Zerar participantes</button></div>
     <details data-team="${esc(t.code)}" ${open.has(t.code) ? 'open' : ''}><summary>Ver ideias (${t.ideas.length})</summary><div class="rooms">${byRoom || '<p class="mut">Sem ideias ainda.</p>'}${aiTxt}${empTxt}${cardTxt}${protoTxt}${pmcTxt}</div></details></div>`;
 }
+
+// Exportação dos resultados da turma (abre direto no Excel/Google Planilhas).
+const csvCell = (v) => { v = String(v ?? '').replace(/\r?\n/g, ' '); return /[;"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+const csvRow = (a) => a.map(csvCell).join(';');
+$('#exportCsv').onclick = () => {
+  if (!data) return;
+  const rooms = ORDER.map((r) => `Sala ${posOf(r)} ${ROOMS[r].name}`);
+  const L = [csvRow(['RESULTADOS POR GRUPO']), csvRow(['Grupo', 'Participantes', 'Pontos', 'Passes', ...rooms.map((n) => n + ' (pts)'), ...rooms.map((n) => n + ' (estrelas)'), 'Nota da experiência', 'Comentário da experiência'])];
+  for (const t of data.teams) L.push(csvRow([t.name, t.members.map((m) => m.name).join(', '), t.total, t.passes, ...ORDER.map((r) => t.scores[r]?.total ?? ''), ...ORDER.map((r) => t.scores[r]?.stars ?? ''), t.feedback?.rating || '', t.feedback?.text || '']));
+  L.push('', csvRow(['IDEIAS']), csvRow(['Grupo', 'Sala', 'Autor', 'Origem', 'Originalidade', 'Texto']));
+  for (const t of data.teams) for (const i of t.ideas) L.push(csvRow([t.name, `Sala ${posOf(i.room)} ${ROOMS[i.room]?.name || ''}`, i.author, i.source === 'oracle' ? (i.curated ? 'Oráculo (curada)' : 'Oráculo') : 'Grupo', i.ov === 'repetida' ? 'Repetida (professor)' : i.ov === 'original' ? 'Original (professor)' : i.auto === undefined ? '' : i.auto ? 'Original' : 'Repetida', i.text]));
+  const blob = new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ideatorio-${code}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};

@@ -44,7 +44,7 @@ export function newTeam({ classCode, code, name, briefingId }) {
     card: { problem: '', persona: '', solution: '', diff: '', test: '', why: '' },
     judge: {}, oracle: {}, oracleCursor: {}, check: {},
     hatShift: 0, analogy: '', provocation: null, provN: 0, lastJudge: null,
-    scores: {}, passes: 0,
+    scores: {}, passes: 0, feedback: { rating: 0, text: '', by: '' },
     // Sala 6 (prototipação e validação)
     proto: { name: '', fidelity: '', hypothesis: '', steps: ['', '', ''], metric: '' },
     chars: [], version: 1, tests: {}, asked: {},
@@ -768,6 +768,16 @@ const A = {
     return ok;
   },
 
+  // Depois do Cofre: qualquer integrante registra uma avaliação rápida da experiência (para o piloto).
+  feedback(s, me, m) {
+    if (s.phase !== 'final') return err('A avaliação fica disponível no Cofre.');
+    const f = s.feedback || (s.feedback = { rating: 0, text: '', by: '' });
+    if (m.rating !== undefined) { const r = Math.round(Number(m.rating)); if (r >= 1 && r <= 5) f.rating = r; }
+    if (typeof m.text === 'string') f.text = block(m.text, 500);
+    f.by = me.name;
+    return ok;
+  },
+
   empInsight(s, me, m, ctx) {
     if (s.room !== 7 || s.phase !== 'organize') return err('O insight é escrito na segunda parte da sala.');
     if (!can(s, me.pid, 'Escriba', ctx)) return err('Só o Escriba escreve o insight.');
@@ -867,7 +877,7 @@ export function summary(s, online) {
     briefingId: s.briefingId, passes: s.passes, scores: s.scores, card: s.card,
     members: s.members.map((m) => ({ name: m.name, color: m.color, online: online.has(m.pid) })),
     ideas: s.ideas.map((i) => ({ id: i.id, auto: i.autoOrig, sim: i.sim, ov: i.origOverride || '', room: i.room, text: i.text, source: i.source, curated: i.curated, tag: i.tag, author: s.members.find((m) => m.pid === i.author)?.name || '' })),
-    finalists: s.finalists, updated: Date.now(),
+    finalists: s.finalists, feedback: s.feedback || null, updated: Date.now(),
     proto: s.proto.name ? { ...s.proto, chars: s.chars, version: s.version } : null,
     learn: s.proto.name ? s.learn : null,
     emp: s.emp.asked.length ? { ...s.emp, notes: s.emp.notes } : null,

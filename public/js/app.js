@@ -717,6 +717,9 @@ function viewFinal() {
     <div class="card brief"><h3>🃏 Ideia escolhida</h3><p><b>Problema:</b> ${esc(c.problem)}</p><p><b>Persona:</b> ${esc(c.persona)}</p><p><b>Solução:</b> ${esc(c.solution)}</p><p><b>Diferencial:</b> ${esc(c.diff)}</p><p><b>Primeiro teste:</b> ${esc(c.test)}</p><p><b>Por quê:</b> ${esc(c.why)}</p></div>
     <div class="card"><h3>Pontos por sala</h3><table class="score">${roomRows}${S.passes ? `<tr><td colspan="2">Passes usados (${S.passes})</td><td class="neg">−${S.passes * PASS_COST}</td></tr>` : ''}</table></div>
     <div class="card"><h3>🏅 Ranking da turma</h3><table class="score"><tbody id="rank"><tr><td colspan="3" class="mut">Carregando…</td></tr></tbody></table></div>
+    <div class="card"><h3>💬 Como foi a experiência?</h3>
+      <div class="rating">${[1, 2, 3, 4, 5].map((n) => `<button class="btn sm ${(S.feedback?.rating || 0) === n ? 'primary' : ''}" data-send='{"t":"feedback","rating":${n}}'>${['😕', '😐', '🙂', '😄', '🤩'][n - 1]}</button>`).join('')}</div>
+      <label>O que foi confuso ou o que podemos melhorar?<textarea id="fb-text" data-fb maxlength="500">${esc(S.feedback?.text || '')}</textarea></label></div>
     <div class="row"><button class="btn primary grow" data-act="copy-report">📋 Copiar relatório</button></div>`;
 }
 
@@ -796,6 +799,7 @@ panel.addEventListener('input', (e) => {
   if (t.dataset.proto && t.tagName !== 'SELECT') debounced('proto-' + t.dataset.proto, () => send({ t: 'proto', [t.dataset.proto]: t.value }));
   if (t.dataset.step !== undefined) debounced('proto-steps', () => send({ t: 'proto', steps: [0, 1, 2].map((i) => $(`#pr-step${i}`)?.value || '') }));
   if (t.dataset.aiw) debounced('aiw-' + t.dataset.aiw, () => send({ t: 'aiWrite', [t.dataset.aiw]: t.value }));
+  if (t.dataset.fb !== undefined) debounced('fb', () => send({ t: 'feedback', text: t.value }));
   if (t.dataset.pmc) debounced('pmc-' + t.dataset.pmc, () => send({ t: 'pmc', [t.dataset.pmc]: t.value }));
   if (t.dataset.pmcarr) {
     const g = t.dataset.pmcarr, v = (id) => $(`#${id}`)?.value || '';
