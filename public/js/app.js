@@ -141,10 +141,34 @@ $('#joinForm').addEventListener('submit', async (e) => {
   connect();
 });
 
+let wasPaused = false, syncSeen = false;
 let sync = { mode: 'livre', unlocked: 0, paused: false, announce: null, timer: null };
 // No modo sincronizado, a próxima sala só abre quando o professor libera.
 const waitingProf = () => sync.mode === 'sincrono' && (S.phase === 'lobby' ? 1 : S.phase === 'result' ? posOf(S.room) + 1 : 0) > sync.unlocked && ['lobby', 'result'].includes(S.phase);
 const waitCard = () => `<div class="card sync-wait">⏳ <b>Aguardando o professor liberar ${S.phase === 'lobby' ? 'a primeira sala' : 'a próxima sala'}.</b><p class="mut small">Enquanto isso, revejam o que fizeram nesta sala e preparem-se para comentar com a turma.</p></div>`;
+// ---- aviso sonoro (gerado no navegador; precisa de um toque prévio, o que acontece ao entrar) ----
+let audioCtx = null, muted = false;
+try { muted = localStorage.getItem('ideatorio:mute') === '1'; } catch { /* ignorar */ }
+function audioInit() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch { /* ignorar */ }
+}
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, audioInit, { passive: true }));
+function beep(kind = 'msg') {
+  if (muted) return;
+  audioInit(); if (!audioCtx || audioCtx.state !== 'running') return;
+  const notes = kind === 'pause' ? [440, 330] : [880, 1175, 880];
+  notes.forEach((f, i) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + i * 0.22;
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + 0.22);
+  });
+}
+function renderMuteBtn() {
+  let b = $('#muteBtn');
+  if (!b) { b = document.createElement('button'); b.id = 'muteBtn'; b.className = 'btn sm ghost'; b.type = 'button'; b.style.marginLeft = '8px'; $('#top').appendChild(b); b.onclick = () => { muted = !muted; try { localStorage.setItem('ideatorio:mute', muted ? '1' : '0'); } catch { /* ignorar */ } renderMuteBtn(); if (!muted) beep(); }; }
+  b.textContent = muted ? '🔕' : '🔔'; b.title = muted ? 'Som desligado' : 'Som ligado';
+}
 let dismissedAnn = 0;
 function renderSyncBar() {
   const bar = $('#syncBar'); if (!bar) return;
@@ -171,7 +195,8 @@ function connect() {
       const prevProv = S?.provocation?.n, prevJudge = S?.lastJudge?.ts;
       S = m.s; offset = S.now - Date.now();
       const prevAnn = sync.announce?.ts; sync = m.sync || sync;
-      if (sync.announce && sync.announce.ts !== prevAnn && prevAnn !== undefined) toast(`📢 Professor: ${sync.announce.text}`);
+      if (syncSeen && sync.announce && sync.announce.ts !== prevAnn) { toast(`📢 Professor: ${sync.announce.text}`); beep('msg'); }
+      if (syncSeen && sync.paused && !wasPaused) beep('pause'); wasPaused = sync.paused; syncSeen = true;
       $('#pauseOv').hidden = !sync.paused; renderSyncBar();
       if (S.provocation && S.provocation.n !== prevProv && prevProv !== undefined) toast(`💡 ${S.provocation.by} provoca: ${S.provocation.text}`);
       if (S.lastJudge && S.lastJudge.ts !== prevJudge && prevJudge !== undefined) toast(`⚠️ Julgamento! ${nameOf(S.lastJudge.pid)} criticou cedo demais (−2)`, true);
@@ -205,11 +230,16 @@ function toast(msg, bad = false) {
 }
 
 // ---------- render ----------
+let lastStage = '';
 function render() {
   if (!S) return;
+  const stageKey = `${S.room}:${S.phase}`, changed = lastStage && lastStage !== stageKey;
+  lastStage = stageKey;
+  if (changed) panelTop = true;
   document.documentElement.style.setProperty('--acc', ROOMS[S.room]?.color || '#ffd43b');
   scene.setState(S, me);
   renderTop();
+  renderMuteBtn();
   renderPanel();
 }
 
@@ -223,6 +253,7 @@ function renderTop() {
 }
 
 const panel = $('#panel');
+let panelTop = false; // quando a fase muda, o painel volta ao início
 function renderPanel() {
   const act = document.activeElement;
   const keep = {};
@@ -238,7 +269,12 @@ function renderPanel() {
     if (k.k || k.focus) el.value = k.v;
     if (k.focus) { el.focus(); try { el.setSelectionRange(k.s, k.e); } catch { /* ignorar */ } }
   }
-  panel.scrollTop = st;
+  panel.scrollTop = panelTop ? 0 : st;
+  if (panelTop) {
+    panelTop = false;
+    // celular: o painel fica abaixo da cena; leva a tela até o início das ações
+    if (window.matchMedia('(max-width: 920px)').matches) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   tick();
 }
 
