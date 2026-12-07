@@ -168,7 +168,15 @@ export function createScene(canvas) {
   }
 
   // ---------- avatares ----------
+  const SKINS = ['#ffe0bd', '#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffd6c0'];
+  const HAIRC = ['#2b2d42', '#5c3d2e', '#a0522d', '#e9b44c', '#d6336c', '#3b5bdb', '#868e96'];
+  function hashStr(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function look(m) {
+    const h = hashStr(m.pid + m.name);
+    return { skin: SKINS[h % 6], hairC: HAIRC[(h >> 3) % 7], hair: (h >> 6) % 5, glasses: (h >> 9) % 4 === 0, cheeks: (h >> 11) % 2 === 0, mouth: (h >> 12) % 3 };
+  }
   function avatar(m, x, y, t, i, opts = {}) {
+    const L = look(m);
     const p = P(x, y, 0);
     const online = S.online.includes(m.pid);
     const pulse = Math.max(0, 1 - (now() - (st.pulse[m.pid] || -9)) / 0.7);
@@ -184,13 +192,36 @@ export function createScene(canvas) {
     c.beginPath(); c.roundRect(p.x - 11 * s, by - 32 * s, 22 * s, 30 * s, 9 * s); c.fill();
     c.fillStyle = 'rgba(0,0,0,.16)';
     c.beginPath(); c.roundRect(p.x + 1 * s, by - 32 * s, 10 * s, 30 * s, 6 * s); c.fill();
+    // braços (um acena quando a pessoa age)
+    const wave = pulse > 0 ? Math.sin(t * 22) * 0.5 : 0;
+    c.strokeStyle = m.color; c.lineWidth = 5 * s; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(p.x - 10 * s, by - 26 * s); c.lineTo(p.x - 15 * s, by - 14 * s); c.stroke();
+    c.beginPath(); c.moveTo(p.x + 10 * s, by - 26 * s);
+    if (pulse > 0) c.lineTo(p.x + 17 * s, by - 40 * s + wave * 8 * s); else c.lineTo(p.x + 15 * s, by - 14 * s);
+    c.stroke();
+    c.fillStyle = L.skin; c.beginPath(); c.arc(p.x - 15 * s, by - 13 * s, 2.8 * s, 0, 7); c.arc(p.x + (pulse > 0 ? 17 : 15) * s, by + (pulse > 0 ? -41 + wave * 8 : -13) * s, 2.8 * s, 0, 7); c.fill();
     // cabeça
-    c.fillStyle = '#ffe0bd';
-    c.beginPath(); c.arc(p.x, by - 42 * s, 11 * s, 0, Math.PI * 2); c.fill();
+    const hy = by - 42 * s;
+    c.fillStyle = L.skin;
+    c.beginPath(); c.arc(p.x, hy, 11 * s, 0, Math.PI * 2); c.fill();
+    // cabelo
+    c.fillStyle = L.hairC;
+    if (L.hair === 0) { c.beginPath(); c.arc(p.x, hy - 2 * s, 11.5 * s, Math.PI, 0); c.fill(); }
+    else if (L.hair === 1) { c.beginPath(); c.arc(p.x, hy - 2 * s, 11.5 * s, Math.PI, 0); c.fill(); c.fillRect(p.x - 11.5 * s, hy - 3 * s, 4 * s, 14 * s); c.fillRect(p.x + 7.5 * s, hy - 3 * s, 4 * s, 14 * s); }
+    else if (L.hair === 2) { c.beginPath(); c.arc(p.x, hy - 3 * s, 11 * s, Math.PI * 1.05, Math.PI * 1.95); c.fill(); c.beginPath(); c.arc(p.x, hy - 15 * s, 5 * s, 0, 7); c.fill(); }
+    else if (L.hair === 3) { for (const dx of [-8, -3, 3, 8]) { c.beginPath(); c.arc(p.x + dx * s, hy - 9 * s, 5 * s, 0, 7); c.fill(); } }
+    else { c.beginPath(); c.arc(p.x, hy - 3 * s, 11.2 * s, Math.PI * 1.1, Math.PI * 1.9); c.lineTo(p.x + 5 * s, hy - 5 * s); c.lineTo(p.x - 11 * s, hy - 2 * s); c.fill(); }
+    // olhos (piscam; olham para a mesa)
+    const look2 = (x < 3.5 ? 1 : -1) * 0.8 * s, blink = Math.sin(t * 1.3 + i * 2.1) > 0.985 ? 0.15 : 1;
     c.fillStyle = '#2b2d42';
-    c.beginPath(); c.arc(p.x - 4 * s, by - 43 * s, 1.5 * s, 0, 7); c.arc(p.x + 4 * s, by - 43 * s, 1.5 * s, 0, 7); c.fill();
-    c.strokeStyle = '#2b2d42'; c.lineWidth = 1.2 * s;
-    c.beginPath(); c.arc(p.x, by - 40 * s, 4 * s, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    for (const dx of [-4, 4]) { c.beginPath(); c.ellipse(p.x + dx * s + look2, hy - 1 * s, 1.6 * s, 1.7 * s * blink, 0, 0, 7); c.fill(); }
+    if (L.cheeks) { c.fillStyle = 'rgba(250,82,82,.28)'; for (const dx of [-7, 7]) { c.beginPath(); c.arc(p.x + dx * s, hy + 3 * s, 2.4 * s, 0, 7); c.fill(); } }
+    if (L.glasses) { c.strokeStyle = '#212529'; c.lineWidth = 1.2 * s; for (const dx of [-4, 4]) { c.beginPath(); c.arc(p.x + dx * s + look2, hy - 1 * s, 3.4 * s, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(p.x - 0.8 * s, hy - 1 * s); c.lineTo(p.x + 0.8 * s, hy - 1 * s); c.stroke(); }
+    c.strokeStyle = '#2b2d42'; c.lineWidth = 1.2 * s; c.beginPath();
+    if (pulse > 0 || L.mouth === 0) c.arc(p.x, hy + 1.5 * s, 4 * s, 0.15 * Math.PI, 0.85 * Math.PI);
+    else if (L.mouth === 1) c.arc(p.x, hy + 2.5 * s, 3 * s, 0.2 * Math.PI, 0.8 * Math.PI);
+    else { c.moveTo(p.x - 3 * s, hy + 4.5 * s); c.lineTo(p.x + 3 * s, hy + 4.5 * s); }
+    c.stroke();
     // chapéu (sala 3)
     if (opts.hat) {
       const hc = HATS[opts.hat].color;
@@ -244,9 +275,16 @@ export function createScene(canvas) {
     // paredes
     poly([P(0, 0, Hh), P(N, 0, Hh), P(N, 0, 0), P(0, 0, 0)], mix(col, '#1b1f4a', 0.62));
     poly([P(0, 0, Hh), P(0, N, Hh), P(0, N, 0), P(0, 0, 0)], mix(col, '#1b1f4a', 0.74));
+    // sanca de luz no topo das paredes
+    poly([P(0, 0, Hh), P(N, 0, Hh), P(N, 0, Hh - 5), P(0, 0, Hh - 5)], 'rgba(255,255,255,.16)');
+    poly([P(0, 0, Hh), P(0, N, Hh), P(0, N, Hh - 5), P(0, 0, Hh - 5)], 'rgba(255,255,255,.11)');
     // rodapé
     poly([P(0, 0, 6), P(N, 0, 6), P(N, 0, 0), P(0, 0, 0)], 'rgba(255,255,255,.12)');
     poly([P(0, 0, 6), P(0, N, 6), P(0, N, 0), P(0, 0, 0)], 'rgba(255,255,255,.08)');
+    // luz: degradê nas paredes e feixe de uma janela invisível
+    { const g1 = c.createLinearGradient(0, P(0, 0, Hh).y, 0, P(0, 0, 0).y); g1.addColorStop(0, 'rgba(255,255,255,.10)'); g1.addColorStop(1, 'rgba(0,0,0,.18)');
+      c.fillStyle = g1; c.beginPath(); [P(0, 0, Hh), P(N, 0, Hh), P(N, 0, 0), P(0, 0, 0)].forEach((q, n) => n ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.fill();
+      c.beginPath(); [P(0, 0, Hh), P(0, N, Hh), P(0, N, 0), P(0, 0, 0)].forEach((q, n) => n ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.fill(); }
     // piso
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], mix(col, '#fff7e8', (i + j) % 2 ? 0.82 : 0.72));
@@ -324,6 +362,16 @@ export function createScene(canvas) {
       c.fillStyle = f.color; c.fillRect(-7 * k, -7 * k, 14 * k, 14 * k); c.restore();
     }
     st.flyers = st.flyers.filter((f) => now() - f.t0 < 1);
+    // poeira de luz e feixe suave
+    { c.save(); c.globalAlpha = 0.07; c.fillStyle = '#fff';
+      c.beginPath(); [P(4.2, 0, 125), P(5.4, 0, 125), P(3.6, 4.6, 0), P(1.8, 3.6, 0)].forEach((q, n) => n ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.fill(); c.restore();
+      c.fillStyle = 'rgba(255,255,255,.55)';
+      for (let n = 0; n < 14; n++) {
+        const u = (t * 0.03 * (1 + (n % 3) * 0.4) + n * 0.137) % 1, v = (n * 0.619) % 1;
+        const q = P(1.5 + v * 4, 1.2 + ((n * 0.37 + u * 0.8) % 1) * 4, 20 + ((u * 1.3 + n * 0.21) % 1) * 90);
+        c.globalAlpha = 0.25 + 0.25 * Math.sin(t * 1.5 + n); c.beginPath(); c.arc(q.x, q.y, 1.4 * k + (n % 2) * 0.8 * k, 0, 7); c.fill();
+      }
+      c.globalAlpha = 1; }
     drawFx();
   }
 
@@ -707,6 +755,7 @@ export function createScene(canvas) {
       const inTrans = st.trans && t - st.trans.t0 < 2.2;
       if (S.phase === 'lobby' || S.phase === 'final' || inTrans) drawHub(t);
       else drawRoom(t);
+      { const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(5,6,20,0)'); g.addColorStop(1, 'rgba(5,6,20,.38)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
       drawConfetti(dt);
       drawStarsFx();
     }
