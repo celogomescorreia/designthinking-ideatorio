@@ -2,11 +2,12 @@
 import {
   ROLES, ROOMS, LENSES, HATS, HAT_KEYS, MEMBER_COLORS, MAX_MEMBERS,
   ORACLE_COST, PASS_COST, STAR_STEPS, BRIEFINGS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS,
-  ORDER, posOf, EMP_QUESTIONS, MIN_ASKED, QUADS, PMC_MARCOS, PMC_RISCOS, ORIG_LEVELS,
+  ORDER, posOf, EMP_QUESTIONS, MIN_ASKED, QUADS, PMC_MARCOS, PMC_RISCOS, ORIG_LEVELS, AI_PIECES, AI_VERDICTS, AI_KEEP_MAX, AI_MAX_ROUNDS,
 } from '../public/js/shared.js';
 import { ORACLE, PROVOCATIONS, ANALOGIES } from './oracle.js';
 import { PERSONAS, react, publicPersonas } from './personas.js';
 import { notesFor, truthOf, totalOfKind } from './empatia.js';
+import { optionsFor, PIECES, isGood, validOpt, tierOf, responseFor, flawOf } from './oraculo-ia.js';
 
 const ok = { ok: true };
 const err = (error) => ({ ok: false, error });
@@ -50,9 +51,11 @@ export function newTeam({ classCode, code, name, briefingId }) {
     learn: { learned: '', change: '', decision: '', why: '' },
     emp: freshEmp(),
     pmc: freshPmc(),
+    ai: freshAi(),
   };
 }
 
+const freshAi = () => ({ picks: {}, rounds: [], verdicts: {}, keep: [], rewrite: '', note: '' });
 const freshPmc = () => ({
   just: '', goal: '', product: '', stake: '', deliv: ['', '', ''],
   risks: Array.from({ length: PMC_RISCOS }, () => ({ r: '', a: '' })),
@@ -162,6 +165,7 @@ export function setOrig(s, ideaId, value) {
 }
 
 function scoreRoom(s, room, others, timeBonus, thr = 0.5) {
+  if (room === 9) return scoreAi(s, timeBonus);
   if (room === 8) return scorePmc(s, timeBonus);
   if (room === 7) return scoreEmpatia(s, timeBonus);
   if (room === 5) return scoreCocriacao(s, timeBonus);
@@ -240,6 +244,29 @@ function scoreCocriacao(s, timeBonus) {
     card: cardPts, votes: votePts, matrix: matrixPts, why: whyPts, align: alignPts, time, penOracle,
     total, stars: starsFor(total),
     counts: { finalists: s.finalists.length, placed, voters, checks },
+  };
+}
+
+// Oficina do Oráculo: qualidade do prompt, olho crítico para os defeitos, curadoria, refinamento e iteração.
+function scoreAi(s, timeBonus) {
+  const a = s.ai, last = a.rounds[a.rounds.length - 1];
+  if (!last) return { prompt: 0, detect: 0, curate: 0, write: 0, iter: 0, time: 0, penOracle: 0, total: 0, stars: 0, counts: { quality: 0, tier: '', correct: 0, total: 0, kept: 0, keptOk: 0, rounds: 0 } };
+  const promptPts = Math.round((last.quality / PIECES.length) * 25);
+  const n = last.items.length;
+  const correct = last.items.filter((it, i) => a.verdicts[it.id] === flawOf(s.briefingId, last.tier, i)).length;
+  const detectPts = Math.round((correct / n) * 25);
+  const kept = a.keep.map((id) => last.items.findIndex((it) => it.id === id)).filter((i) => i >= 0);
+  const keptOk = kept.filter((i) => flawOf(s.briefingId, last.tier, i) === 'ok').length;
+  const curatePts = clamp(keptOk * 5 - (kept.length - keptOk) * 5, 0, 15);
+  const writePts = (filledLen(a.rewrite, 30) ? 10 : 0) + (filledLen(a.note, 40) ? 10 : 0);
+  let iterPts = 0;
+  if (a.rounds.length >= 2) iterPts = a.rounds[1].quality > a.rounds[0].quality ? 10 : 5;
+  else if (last.quality === PIECES.length) iterPts = 10;
+  const time = timeBonus ? 5 : 0;
+  const total = clamp(promptPts + detectPts + curatePts + writePts + iterPts + time, 0, 100);
+  return {
+    prompt: promptPts, detect: detectPts, curate: curatePts, write: writePts, iter: iterPts, time, penOracle: 0, total, stars: starsFor(total),
+    counts: { quality: last.quality, tier: last.tier, correct, total: n, kept: kept.length, keptOk, rounds: a.rounds.length },
   };
 }
 
@@ -358,6 +385,7 @@ function resetRoom(s, room) {
   if (room === 6) Object.assign(s, freshProto());
   if (room === 7) s.emp = freshEmp();
   if (room === 8) s.pmc = freshPmc();
+  if (room === 9) s.ai = freshAi();
   s.phase = 'intro';
   s.timerEnd = 0;
 }
@@ -523,6 +551,7 @@ const A = {
       if (!filledLen(s.proto.name, 3)) return err('Dê um nome ao protótipo antes de validar.');
       if (!s.chars.length) return err('O Curador precisa marcar as características do protótipo.');
     }
+    if (s.room === 9 && !s.ai.rounds.length) return err('Enviem o prompt ao Oráculo pelo menos uma vez antes de revisar a resposta.');
     if (s.room === 8 && !(filledLen(s.pmc.just, 10) && filledLen(s.pmc.goal, 10) && filledLen(s.pmc.product, 10))) return err('Preencham pelo menos a justificativa, o objetivo e o produto antes de montar o plano.');
     if (s.room === 7 && s.emp.asked.length < MIN_ASKED) return err(`Façam pelo menos ${MIN_ASKED} perguntas à persona antes de montar o mapa.`);
     s.phase = 'organize';
@@ -625,6 +654,66 @@ const A = {
     if (s.emp.asked.includes(m.q)) return err('Vocês já fizeram esta pergunta.');
     s.emp.asked.push(m.q);
     for (const n of notesFor(s.briefingId, m.q)) s.emp.notes.push({ id: n.id, q: n.q, text: n.text });
+    return ok;
+  },
+
+  // Sala 9: o grupo monta o prompt, o Oráculo (simulado) responde e o grupo revisa a resposta.
+  aiPick(s, me, m, ctx) {
+    if (s.room !== 9 || !['diverge', 'organize'].includes(s.phase)) return err('O prompt é montado na Oficina do Oráculo.');
+    if (s.phase === 'organize' && s.ai.rounds.length !== 1) return err('O prompt só pode ser refinado antes da segunda tentativa.');
+    const piece = AI_PIECES[m.piece];
+    if (!piece) return err('Peça inválida.');
+    if (!can(s, me.pid, piece.role, ctx)) return err(`Só o ${piece.role} escolhe esta peça.`);
+    if (!validOpt(s.briefingId, m.piece, m.opt)) return err('Opção inválida.');
+    s.ai.picks[m.piece] = m.opt;
+    return ok;
+  },
+
+  aiSend(s, me, m, ctx) {
+    if (s.room !== 9 || !['diverge', 'organize'].includes(s.phase)) return err('Agora não.');
+    if (!can(s, me.pid, 'Facilitador', ctx)) return err('Só o Facilitador envia o prompt ao Oráculo.');
+    const a = s.ai;
+    if (a.rounds.length >= AI_MAX_ROUNDS) return err('Vocês já usaram as duas tentativas.');
+    if (s.phase === 'organize' && a.rounds.length !== 1) return err('Agora não.');
+    if (!PIECES.every((k) => a.picks[k])) return err('Escolham as 5 peças do prompt antes de enviar.');
+    const quality = PIECES.filter((k) => isGood(s.briefingId, k, a.picks[k])).length;
+    const tier = tierOf(quality);
+    const round = a.rounds.length;
+    a.rounds.push({
+      picks: { ...a.picks }, quality, tier,
+      items: responseFor(s.briefingId, tier).map((text, i) => ({ id: `${round}-${i}`, text })),
+    });
+    a.verdicts = {}; a.keep = [];
+    return ok;
+  },
+
+  aiVerdict(s, me, m, ctx) {
+    if (s.room !== 9 || s.phase !== 'organize') return err('A revisão acontece na segunda fase.');
+    if (!can(s, me.pid, 'Provocador', ctx)) return err('Só o Provocador faz o julgamento da resposta.');
+    const last = s.ai.rounds[s.ai.rounds.length - 1];
+    if (!last || !last.items.some((x) => x.id === m.id)) return err('Item desconhecido.');
+    if (!m.v) { delete s.ai.verdicts[m.id]; return ok; }
+    if (!AI_VERDICTS[m.v]) return err('Veredito inválido.');
+    s.ai.verdicts[m.id] = m.v;
+    return ok;
+  },
+
+  aiKeep(s, me, m, ctx) {
+    if (s.room !== 9 || s.phase !== 'organize') return err('A curadoria acontece na segunda fase.');
+    if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador escolhe o que aproveitar.');
+    const last = s.ai.rounds[s.ai.rounds.length - 1];
+    if (!last || !last.items.some((x) => x.id === m.id)) return err('Item desconhecido.');
+    const k = s.ai.keep;
+    if (k.includes(m.id)) s.ai.keep = k.filter((x) => x !== m.id);
+    else { if (k.length >= AI_KEEP_MAX) return err(`No máximo ${AI_KEEP_MAX} ideias.`); k.push(m.id); }
+    return ok;
+  },
+
+  aiWrite(s, me, m, ctx) {
+    if (s.room !== 9 || s.phase !== 'organize') return err('O registro acontece na segunda fase.');
+    if (!can(s, me.pid, 'Escriba', ctx)) return err('Só o Escriba registra.');
+    if (typeof m.rewrite === 'string') s.ai.rewrite = block(m.rewrite, 400);
+    if (typeof m.note === 'string') s.ai.note = block(m.note, 500);
     return ok;
   },
 
@@ -763,7 +852,7 @@ export function act(s, pid, m, ctx) {
 // Visão enviada ao cliente.
 export function view(s, online, now) {
   const b = BRIEFINGS.find((x) => x.id === s.briefingId) || BRIEFINGS[0];
-  return { ...s, briefing: b, personas: publicPersonas(s.briefingId), online: [...online], total: totalScore(s), now };
+  return { ...s, briefing: b, personas: publicPersonas(s.briefingId), aiOptions: optionsFor(s.briefingId), online: [...online], total: totalScore(s), now };
 }
 
 // Resumo para o painel do professor.
@@ -778,6 +867,7 @@ export function summary(s, online) {
     learn: s.proto.name ? s.learn : null,
     emp: s.emp.asked.length ? { ...s.emp, notes: s.emp.notes } : null,
     pmc: s.pmc.just || s.pmc.goal ? s.pmc : null,
+    ai: s.ai.rounds.length ? { rounds: s.ai.rounds.map((r) => ({ quality: r.quality, tier: r.tier })), rewrite: s.ai.rewrite, note: s.ai.note, keep: s.ai.keep.length } : null,
     tests: s.proto.name ? Object.fromEntries(Object.entries(s.tests).map(([v, o]) => [v, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.r]))])) : null,
   };
 }

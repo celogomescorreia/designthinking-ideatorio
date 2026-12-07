@@ -1,5 +1,5 @@
 import { createScene } from './scene.js';
-import { ROOMS, ROLES, ROLE_INFO, LENSES, HATS, HAT_KEYS, THEME_SUGGESTIONS, CHECKS, ORACLE_COST, PASS_COST, STAR_STEPS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS, ORDER, posOf, EMP_QUESTIONS, QUADS, MIN_ASKED, PMC_MARCOS, PMC_RISCOS } from './shared.js';
+import { ROOMS, ROLES, ROLE_INFO, LENSES, HATS, HAT_KEYS, THEME_SUGGESTIONS, CHECKS, ORACLE_COST, PASS_COST, STAR_STEPS, LAST_ROOM, FINAL_ROOM, CHARS, MAX_CHARS, FIDELITIES, QUESTIONS, ORDER, posOf, EMP_QUESTIONS, QUADS, MIN_ASKED, PMC_MARCOS, PMC_RISCOS, AI_PIECES, AI_VERDICTS, AI_KEEP_MAX, AI_MAX_ROUNDS } from './shared.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,6 +42,13 @@ const ROOM_TEXT = {
   },
 };
 
+ROOM_TEXT[9] = {
+  resumo: 'IA Generativa aplicada a Design Thinking: a qualidade da resposta depende do prompt, e a IA sempre precisa de revisão humana.',
+  regras: ['Montem o prompt com 5 peças: papel, contexto, restrição, formato e critério. Cada peça é de um papel do grupo.', 'O Facilitador envia o prompt ao Oráculo, que responde com 5 ideias.', 'A resposta tem defeitos: ideia genérica, dado inventado e ideia que viola a restrição do briefing.', 'Provocador: julgue cada ideia. Curador: escolha até 3 ideias aproveitáveis.', 'Escriba: reescreva uma ideia com as próprias palavras e registre onde a IA ajudou e onde errou.', 'Vocês têm 2 tentativas: refinem o prompt e comparem.'],
+  diverge: 'Escolham as 5 peças do prompt (cada uma é de um papel), enviem ao Oráculo e leiam a resposta com atenção.',
+  organize: 'Provocador: julgue cada ideia. Curador: escolha o que aproveitar. Escriba: reescreva e registre o aprendizado. Facilitador: pode refinar o prompt e tentar de novo, uma vez.',
+};
+
 ROOM_TEXT[8] = {
   resumo: 'Project Model Canvas: transformar a solução validada em um projeto que dá para executar, com objetivo, entregas, riscos, prazo e custo.',
   regras: ['Fundamentos: justificativa, objetivo SMART, produto e stakeholders.', 'Plano: 3 entregas, riscos com ação de resposta, 3 marcos de prazo e custos.', 'Cada bloco tem um responsável (papel). Os demais comentam em voz alta.', 'O jogo sugere textos com base nas salas anteriores: aceitem ou reescrevam.', 'Objetivo SMART é específico, mensurável, atingível, relevante e com prazo.'],
@@ -76,6 +83,13 @@ const CRIT6 = {
   accept: ['Aceitação das personas', 'reações positivas', 'Ouçam as objeções: elas dizem quais características faltam ou atrapalham.'],
   iter: ['Iteração', 'melhora entre versões', 'Quando alguém não aprova, criem a versão 2 e mostrem que aprenderam com o teste.'],
   learn: ['Aprendizados', 'campos registrados', 'Registrem o que aprenderam, o que muda e justifiquem a decisão de persistir, pivotar ou parar.'],
+};
+const CRIT9 = {
+  prompt: ['Qualidade do prompt', 'peças bem escolhidas', 'Papel, contexto da persona, restrição, formato e critério claros dão respostas melhores.'],
+  detect: ['Olho crítico', 'defeitos identificados', 'Procurem: ideia genérica, dado inventado (sem fonte) e ideia que viola a restrição.'],
+  curate: ['Curadoria', 'ideias aproveitáveis escolhidas', 'Aproveitem só o que é bom: ideia com defeito não entra.'],
+  write: ['Reescrita e registro', 'campos escritos', 'Reescrevam uma ideia com as palavras do grupo e registrem onde a IA ajudou e onde errou.'],
+  iter: ['Iteração do prompt', 'melhora entre tentativas', 'Refinem o prompt com base no que a primeira resposta mostrou e comparem.'],
 };
 const CRIT8 = {
   fill: ['Canvas preenchido', 'blocos completos', 'Preencham os 8 blocos com detalhe suficiente: frases curtas demais não bastam.'],
@@ -307,7 +321,7 @@ function facilBtn(label, msg, cls_ = 'primary') {
 // ---------- painel por fase ----------
 function buildPanel() {
   const R = ROOMS[S.room];
-  const phaseName = { lobby: 'Lobby', intro: 'Chegada', diverge: S.room === 5 ? 'Votação' : S.room === 6 ? 'Prototipar' : S.room === 7 ? 'Entrevista' : S.room === 8 ? 'Fundamentos' : 'Fase divergente', organize: S.room === 5 ? 'Matriz e cartão' : S.room === 6 ? 'Validar' : S.room === 7 ? 'Mapa da Empatia' : S.room === 8 ? 'Plano do projeto' : 'Organização', result: 'Resultado', final: 'Cofre' }[S.phase];
+  const phaseName = { lobby: 'Lobby', intro: 'Chegada', diverge: S.room === 5 ? 'Votação' : S.room === 6 ? 'Prototipar' : S.room === 7 ? 'Entrevista' : S.room === 8 ? 'Fundamentos' : S.room === 9 ? 'Montar o prompt' : 'Fase divergente', organize: S.room === 5 ? 'Matriz e cartão' : S.room === 6 ? 'Validar' : S.room === 7 ? 'Mapa da Empatia' : S.room === 8 ? 'Plano do projeto' : S.room === 9 ? 'Revisar a resposta' : 'Organização', result: 'Resultado', final: 'Cofre' }[S.phase];
   const head = `<div class="ph"><span class="chip room">${ORDER.includes(S.room) ? `Sala ${posOf(S.room)} · ${R.name}` : S.room === FINAL_ROOM ? 'Cofre 🏆' : 'Lobby'}</span><span class="chip">${phaseName}</span>
     <span class="timer" id="timerTxt"></span></div>${['diverge', 'organize'].includes(S.phase) ? '<div class="tbar"><i id="tbar"></i></div>' : ''}`;
   const prov = S.provocation && ['diverge', 'organize'].includes(S.phase) ? `<div class="prov">💡 ${esc(S.provocation.by)} provoca: ${esc(S.provocation.text)}</div>` : '';
@@ -357,6 +371,7 @@ function viewDiverge() {
   }
   if (r === 4) return `${info}${briefCard(false)}<div class="card"><h3>🎲 Analogia sorteada</h3><p style="font-size:18px;font-weight:900;color:var(--acc)">${esc(S.analogy)}</p>
       <p class="mut small">Como o problema da persona se resolveria "${esc(S.analogy.toLowerCase())}"?</p></div>${toolsRowDiverge()}${slotsView()}${next}`;
+  if (r === 9) return viewAi();
   if (r === 8) return viewPmc();
   if (r === 7) return viewInterview();
   if (r === 6) return viewProto();
@@ -424,6 +439,41 @@ function viewVoting() {
       <button class="btn sm primary" data-act="vote" data-id="${id}" data-d="1">+</button>
       <div class="vbar"><i style="width:${(tot(id) / max) * 100}%"></i></div><b>${tot(id)}</b></div></div>`; }).join('')}
     ${facilBtn('Ir para a matriz ▶', { t: 'toOrganize' }, 'good')}`;
+}
+
+// --- sala 9: Oficina do Oráculo ---
+function aiPromptText(picks) {
+  return Object.keys(AI_PIECES).map((k) => S.aiOptions[k].find((o) => o.id === picks[k])?.text).filter(Boolean).join('\n');
+}
+function aiPieces(editable) {
+  const a = S.ai;
+  return Object.entries(AI_PIECES).map(([k, p]) => {
+    const mine = canDo(p.role) && editable;
+    return `<div class="card"><h3>${p.name} <span class="mut small">(${p.role}${mine ? '' : ': só leitura'})</span></h3><p class="mut small">${esc(p.hint)}</p>
+      ${S.aiOptions[k].map((o) => `<button class="opt ${a.picks[k] === o.id ? 'sel' : ''}" ${mine ? '' : 'disabled'} data-act="ai-pick" data-piece="${k}" data-opt="${o.id}">${esc(o.text)}</button>`).join('')}</div>`;
+  }).join('');
+}
+function viewAi() {
+  const a = S.ai, org = S.phase === 'organize', n = a.rounds.length, last = a.rounds[n - 1];
+  const fac = canDo('Facilitador'), ready = Object.keys(AI_PIECES).every((k) => a.picks[k]);
+  const send = n < AI_MAX_ROUNDS && (!org || n === 1)
+    ? (fac ? `<button class="btn primary big" ${ready ? '' : 'disabled'} data-send='{"t":"aiSend"}'>🤖 Enviar ${n ? 'novo prompt' : 'o prompt'} ao Oráculo</button>${ready ? '' : '<p class="mut small">Escolham as 5 peças para enviar.</p>'}` : '<p class="mut small">⏳ O Facilitador envia o prompt ao Oráculo.</p>')
+    : '';
+  const prompt = `<div class="card"><b>📝 Prompt montado</b><pre class="prompt">${esc(aiPromptText(a.picks)) || 'Escolham as peças acima…'}</pre></div>`;
+  const resp = last ? `<div class="card"><h3>🤖 Resposta do Oráculo (tentativa ${n}/${AI_MAX_ROUNDS})</h3>
+    ${last.items.map((it) => {
+      const v = a.verdicts[it.id] || '', kept = a.keep.includes(it.id);
+      const tools = org ? `<div class="qbtns">${canDo('Provocador') ? `<select data-aiv="${it.id}"><option value="">Julgar…</option>${Object.entries(AI_VERDICTS).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : (v ? `<span class="badge t">${esc(AI_VERDICTS[v])}</span>` : '')}
+        <button class="btn xs ${kept ? 'primary' : ''}" ${canDo('Curador') ? '' : 'disabled'} data-act="ai-keep" data-id="${it.id}">${kept ? '⭐ Aproveitada' : '☆ Aproveitar'}</button></div>` : '';
+      return `<div class="note">${esc(it.text)}${tools}</div>`;
+    }).join('')}</div>` : '';
+  if (!org) return `<p class="mut small">${esc(ROOM_TEXT[9].diverge)}</p>${briefCard(false)}${aiPieces(true)}${prompt}${send}${resp}${last ? facilBtn('Revisar a resposta ▶', { t: 'toOrganize' }, 'good') : ''}`;
+  const w = canDo('Escriba'), ro = w ? '' : 'readonly';
+  const writing = `<div class="card"><h3>✍️ Reescrita e registro ${w ? '' : '<span class="mut small">(o Escriba escreve)</span>'}</h3>
+    <label>Reescrevam uma ideia aproveitada com as palavras do grupo<textarea id="aiw-rewrite" data-aiw="rewrite" ${ro}>${esc(a.rewrite)}</textarea></label>
+    <label>Onde a IA ajudou e onde errou?<textarea id="aiw-note" data-aiw="note" ${ro}>${esc(a.note)}</textarea></label></div>`;
+  const refine = n === 1 ? `<details class="card" open><summary>🔧 Refinar o prompt (2ª e última tentativa)</summary>${aiPieces(true)}${prompt}${send}</details>` : `<details class="card"><summary>📝 Prompts usados</summary>${a.rounds.map((r, i) => `<p class="mut small">Tentativa ${i + 1}: qualidade ${r.quality}/5</p><pre class="prompt">${esc(aiPromptText(r.picks))}</pre>`).join('')}</details>`;
+  return `<p class="mut small">${esc(ROOM_TEXT[9].organize)}</p>${resp}${writing}${refine}${facilBtn('Encerrar sala e ver pontos ▶', { t: 'finish' }, 'good')}`;
 }
 
 // --- sala 8: Project Model Canvas ---
@@ -575,6 +625,7 @@ function viewValidate() {
 function viewOrganize() {
   const r = S.room, T = ROOM_TEXT[r];
   const finish = `${facilBtn('Encerrar sala e ver pontos ▶', { t: 'finish' }, 'good')}`;
+  if (r === 9) return viewAi();
   if (r === 8) return viewPmc();
   if (r === 7) return viewMap();
   if (r === 6) return viewValidate();
@@ -608,8 +659,8 @@ function cardForm() {
 // --- resultado ---
 function viewResult() {
   const sc = S.scores[S.room]; if (!sc) return '';
-  const crit = { 5: CRIT5, 6: CRIT6, 7: CRIT7, 8: CRIT8 }[S.room] || CRIT;
-  const max = { 5: { card: 40, votes: 15, matrix: 15, why: 20, align: 10 }, 6: { proto: 25, test: 25, accept: 20, iter: 15, learn: 15 }, 7: { ask: 25, map: 25, mark: 20, insight: 25 }, 8: { fill: 30, smart: 15, risks: 15, plan: 10, coh: 15, align: 10 } }[S.room] || { fluency: 20, flex: 20, orig: 20, elab: 20, adher: 20 };
+  const crit = { 5: CRIT5, 6: CRIT6, 7: CRIT7, 8: CRIT8, 9: CRIT9 }[S.room] || CRIT;
+  const max = { 5: { card: 40, votes: 15, matrix: 15, why: 20, align: 10 }, 6: { proto: 25, test: 25, accept: 20, iter: 15, learn: 15 }, 7: { ask: 25, map: 25, mark: 20, insight: 25 }, 8: { fill: 30, smart: 15, risks: 15, plan: 10, coh: 15, align: 10 }, 9: { prompt: 25, detect: 25, curate: 15, write: 20, iter: 10 } }[S.room] || { fluency: 20, flex: 20, orig: 20, elab: 20, adher: 20 };
   const rows = Object.entries(crit).map(([k, [name, unit, tip]]) => {
     const v = sc[k] ?? 0, mx = max[k];
     return `<tr><td><b>${name}</b><div class="pbar"><i style="width:${(v / mx) * 100}%"></i></div></td><td>${v}/${mx}</td></tr>`;
@@ -621,7 +672,7 @@ function viewResult() {
   if (sc.penOracle) mods.push(['Uso do Oráculo', `−${sc.penOracle}`, 'neg']);
   const worst = Object.keys(crit).map((k) => [k, (sc[k] ?? 0) / max[k]]).sort((a, b) => a[1] - b[1])[0];
   const c = sc.counts;
-  const counts = S.room === 8 ? `${c.filled}/${c.blocks} blocos completos · ${c.riskDone}/3 riscos com resposta · ${c.checks}/3 itens da autoavaliação` : S.room === 7 ? `${c.asked}/6 perguntas · ${c.right}/${c.notes} anotações no quadrante certo · ${c.good} acertos e ${c.bad} erros em dores e ganhos` : S.room === 6 ? `${c.tested}/${c.personas} personas testadas · ${c.asked} entrevistadas · aceitação ${c.acceptance}% · versão ${c.version}` : S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
+  const counts = S.room === 9 ? `prompt ${c.quality}/5 · ${c.correct}/${c.total} defeitos identificados · ${c.keptOk}/${c.kept} ideias aproveitáveis escolhidas · ${c.rounds} tentativa(s)` : S.room === 8 ? `${c.filled}/${c.blocks} blocos completos · ${c.riskDone}/3 riscos com resposta · ${c.checks}/3 itens da autoavaliação` : S.room === 7 ? `${c.asked}/6 perguntas · ${c.right}/${c.notes} anotações no quadrante certo · ${c.good} acertos e ${c.bad} erros em dores e ganhos` : S.room === 6 ? `${c.tested}/${c.personas} personas testadas · ${c.asked} entrevistadas · aceitação ${c.acceptance}% · versão ${c.version}` : S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
   const stars = '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars);
   let action;
   if (sc.stars >= 1 || sc.passed) action = facilBtn(S.room === LAST_ROOM ? 'Abrir o Cofre 🏆' : 'Subir de elevador ▶', { t: 'next' });
@@ -654,7 +705,7 @@ function reportText() {
   const b = S.briefing, c = S.card;
   const L = [`# Relatório do grupo ${S.name} (turma ${S.classCode})`, '', `**Briefing:** ${b.titulo}: ${b.persona}`, `**Dor:** ${b.dor}`, `**Restrição:** ${b.restricao}`, '', `**Pontuação total:** ${S.total}`, ''];
   ORDER.forEach((r) => { const sc = S.scores[r]; L.push(`- Sala ${posOf(r)} (${ROOMS[r].name}): ${sc ? `${sc.total} pts, ${sc.stars} estrela(s)${sc.passed ? ' [passe]' : ''}` : '-'}`); });
-  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', ...(S.pmc.just ? ['## Projeto (Project Model Canvas)', `- Justificativa: ${S.pmc.just}`, `- Objetivo: ${S.pmc.goal}`, `- Produto: ${S.pmc.product}`, `- Stakeholders: ${S.pmc.stake}`, `- Entregas: ${S.pmc.deliv.filter(Boolean).join('; ')}`, `- Riscos: ${S.pmc.risks.filter((x) => x.r).map((x) => `${x.r} → ${x.a || 'sem resposta'}`).join('; ')}`, `- Marcos: ${S.pmc.time.filter((x) => x.what).map((x) => `${x.what} (${x.when})`).join('; ')}`, `- Custos: ${S.pmc.costItems} (R$ ${S.pmc.costTotal})`, ''] : []), ...(S.emp.asked.length ? ['## Imersão e Mapa da Empatia', `- Necessidade: ${S.emp.need}`, `- Insight: ${S.emp.insight}`, `- Como poderíamos: ${S.emp.hmw}`, ''] : []), '## Protótipo e validação', `- Protótipo: ${S.proto.name} (${FIDELITIES[S.proto.fidelity] || '-'})`, `- Hipótese: ${S.proto.hypothesis}`, `- Características: ${S.chars.map((k) => CHARS[k]).join('; ')}`, `- Versão final: ${S.version}`, `- Decisão: ${S.learn.decision || '-'}. ${S.learn.why}`, `- Aprendemos: ${S.learn.learned}`, `- O que muda: ${S.learn.change}`, '', '## Ideias geradas');
+  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', ...(S.ai.rounds.length ? ['## Oficina do Oráculo (IA Generativa)', `- Tentativas: ${S.ai.rounds.length}; qualidade do prompt final: ${S.ai.rounds[S.ai.rounds.length - 1].quality}/5`, `- Ideia reescrita: ${S.ai.rewrite}`, `- Onde a IA ajudou e onde errou: ${S.ai.note}`, ''] : []), ...(S.pmc.just ? ['## Projeto (Project Model Canvas)', `- Justificativa: ${S.pmc.just}`, `- Objetivo: ${S.pmc.goal}`, `- Produto: ${S.pmc.product}`, `- Stakeholders: ${S.pmc.stake}`, `- Entregas: ${S.pmc.deliv.filter(Boolean).join('; ')}`, `- Riscos: ${S.pmc.risks.filter((x) => x.r).map((x) => `${x.r} → ${x.a || 'sem resposta'}`).join('; ')}`, `- Marcos: ${S.pmc.time.filter((x) => x.what).map((x) => `${x.what} (${x.when})`).join('; ')}`, `- Custos: ${S.pmc.costItems} (R$ ${S.pmc.costTotal})`, ''] : []), ...(S.emp.asked.length ? ['## Imersão e Mapa da Empatia', `- Necessidade: ${S.emp.need}`, `- Insight: ${S.emp.insight}`, `- Como poderíamos: ${S.emp.hmw}`, ''] : []), '## Protótipo e validação', `- Protótipo: ${S.proto.name} (${FIDELITIES[S.proto.fidelity] || '-'})`, `- Hipótese: ${S.proto.hypothesis}`, `- Características: ${S.chars.map((k) => CHARS[k]).join('; ')}`, `- Versão final: ${S.version}`, `- Decisão: ${S.learn.decision || '-'}. ${S.learn.why}`, `- Aprendemos: ${S.learn.learned}`, `- O que muda: ${S.learn.change}`, '', '## Ideias geradas');
   [1, 2, 3, 4].forEach((r) => { L.push(`### Sala ${r} · ${ROOMS[r].name}`); roomIdeas(r).forEach((i) => L.push(`- ${i.text} (${nameOf(i.author)}${i.source === 'oracle' ? (i.curated ? ', Oráculo curada' : ', Oráculo') : ''})`)); });
   return L.join('\n');
 }
@@ -691,6 +742,8 @@ panel.addEventListener('click', (e) => {
     }
     case 'open-vote': send({ t: 'finalists', ids: [...(ui.finalSel || [])] }); break;
     case 'vote': send({ t: 'vote', id, d: +b.dataset.d }); break;
+    case 'ai-pick': send({ t: 'aiPick', piece: b.dataset.piece, opt: b.dataset.opt }); break;
+    case 'ai-keep': send({ t: 'aiKeep', id: b.dataset.id }); break;
     case 'pmc-sug': { const v = pmcSug()[b.dataset.k]; if (v) send({ t: 'pmc', [b.dataset.k]: v }); break; }
     case 'emp-ask': send({ t: 'interview', q: b.dataset.q }); break;
     case 'emp-place': send({ t: 'empPlace', id: b.dataset.id, quad: b.dataset.quad }); break;
@@ -710,6 +763,7 @@ panel.addEventListener('change', (e) => {
     const effort = t.dataset.f === 'effort' ? t.value : (cur.effort || $(`#eff-${id}`).value);
     if (impact && effort) send({ t: 'place', id, impact, effort });
   }
+  if (t.dataset.aiv !== undefined) send({ t: 'aiVerdict', id: t.dataset.aiv, v: t.value });
   if (t.dataset.proto && t.tagName === 'SELECT') send({ t: 'proto', [t.dataset.proto]: t.value });
   if (t.dataset.learn && t.tagName === 'SELECT') send({ t: 'learn', [t.dataset.learn]: t.value });
   if (t.dataset.char) send({ t: 'chars', list: [...panel.querySelectorAll('[data-char]:checked')].map((x) => x.dataset.char) });
@@ -722,6 +776,7 @@ panel.addEventListener('input', (e) => {
   if (t.dataset.card) debounced('card-' + t.dataset.card, () => send({ t: 'card', [t.dataset.card]: t.value }));
   if (t.dataset.proto && t.tagName !== 'SELECT') debounced('proto-' + t.dataset.proto, () => send({ t: 'proto', [t.dataset.proto]: t.value }));
   if (t.dataset.step !== undefined) debounced('proto-steps', () => send({ t: 'proto', steps: [0, 1, 2].map((i) => $(`#pr-step${i}`)?.value || '') }));
+  if (t.dataset.aiw) debounced('aiw-' + t.dataset.aiw, () => send({ t: 'aiWrite', [t.dataset.aiw]: t.value }));
   if (t.dataset.pmc) debounced('pmc-' + t.dataset.pmc, () => send({ t: 'pmc', [t.dataset.pmc]: t.value }));
   if (t.dataset.pmcarr) {
     const g = t.dataset.pmcarr, v = (id) => $(`#${id}`)?.value || '';

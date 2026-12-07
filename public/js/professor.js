@@ -104,6 +104,8 @@ function teamCard(t) {
     return `<h4>Sala ${posOf(r)} · ${ROOMS[r].name} (${list.length})</h4><ul>${list.map((i) => `<li class="${i.source === 'oracle' && !i.curated ? 'o' : ''}">${esc(i.text)} <span class="mut">— ${esc(i.author)}${i.source === 'oracle' ? (i.curated ? ' · Oráculo curada' : ' · Oráculo') : ''}${i.tag ? ' · ' + esc(i.tag) : ''}</span>${origCtl(t, i)}</li>`).join('')}</ul>`;
   }).join('');
   const cardTxt = t.card && (t.card.solution || t.card.problem) ? `<h4>🃏 Cartão da ideia</h4><ul><li><b>Problema:</b> ${esc(t.card.problem)}</li><li><b>Solução:</b> ${esc(t.card.solution)}</li><li><b>Diferencial:</b> ${esc(t.card.diff)}</li><li><b>Primeiro teste:</b> ${esc(t.card.test)}</li><li><b>Por quê:</b> ${esc(t.card.why)}</li></ul>` : '';
+  const ai = t.ai;
+  const aiTxt = ai ? `<h4>🤖 Oficina do Oráculo</h4><ul><li><b>Tentativas:</b> ${ai.rounds.map((r, i) => `${i + 1}ª: prompt ${r.quality}/5`).join(' · ')}</li><li><b>Reescrita:</b> ${esc(ai.rewrite)}</li><li><b>Onde a IA ajudou e errou:</b> ${esc(ai.note)}</li></ul>` : '';
   const pm = t.pmc;
   const pmcTxt = pm ? `<h4>📐 Project Model Canvas</h4><ul><li><b>Justificativa:</b> ${esc(pm.just)}</li><li><b>Objetivo:</b> ${esc(pm.goal)}</li><li><b>Produto:</b> ${esc(pm.product)}</li><li><b>Stakeholders:</b> ${esc(pm.stake)}</li><li><b>Entregas:</b> ${pm.deliv.filter(Boolean).map(esc).join('; ')}</li><li><b>Riscos:</b> ${pm.risks.filter((x) => x.r).map((x) => esc(x.r) + ' → ' + esc(x.a || 'sem resposta')).join('; ')}</li><li><b>Marcos:</b> ${pm.time.filter((x) => x.what).map((x) => esc(x.what) + ' (' + esc(x.when) + ')').join('; ')}</li><li><b>Custos:</b> ${esc(pm.costItems)} — R$ ${esc(pm.costTotal)}</li></ul>` : '';
   const empTxt = t.emp ? `<h4>🧭 Imersão e Mapa da Empatia</h4><ul><li><b>Perguntas:</b> ${t.emp.asked.length}/6</li><li><b>Necessidade:</b> ${esc(t.emp.need)}</li><li><b>Insight:</b> ${esc(t.emp.insight)}</li><li><b>Como poderíamos:</b> ${esc(t.emp.hmw)}</li></ul>` : '';
@@ -115,5 +117,5 @@ function teamCard(t) {
     <div class="members">${t.members.map((m) => `<span class="mem ${m.online ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}</span>`).join('')}</div>
     <div class="small mut">${scores || 'Sem salas concluídas'}</div>
     <div class="row" style="margin-top:6px"><button class="btn sm danger" data-reset="${esc(t.code)}" data-name="${esc(t.name)}">↺ Zerar grupo</button></div>
-    <details data-team="${esc(t.code)}" ${open.has(t.code) ? 'open' : ''}><summary>Ver ideias (${t.ideas.length})</summary><div class="rooms">${byRoom || '<p class="mut">Sem ideias ainda.</p>'}${empTxt}${cardTxt}${protoTxt}${pmcTxt}</div></details></div>`;
+    <details data-team="${esc(t.code)}" ${open.has(t.code) ? 'open' : ''}><summary>Ver ideias (${t.ideas.length})</summary><div class="rooms">${byRoom || '<p class="mut">Sem ideias ainda.</p>'}${aiTxt}${empTxt}${cardTxt}${protoTxt}${pmcTxt}</div></details></div>`;
 }

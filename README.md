@@ -1,17 +1,18 @@
 # 💡 Ideatório · Laboratório de Criatividade
 
-Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 8 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
+Simulador isométrico de **Design Thinking** para as turmas da FIAP. Grupos de 3 a 5 alunos (cada um no seu dispositivo) sobem um prédio de 9 salas, uma técnica de criatividade por andar, e são pontuados por fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.
 
 | Sala | Técnica | Tópico da pauta |
 |---|---|---|
 | 1 · Laboratório de Imersão | Entrevista simulada da persona + Mapa da Empatia, dores e ganhos, insight e "Como poderíamos…?" | Pesquisa, mapa da empatia e personas |
-| 2 · Tempestade | Brainstorming | Técnicas de criatividade, ideação |
-| 3 · Oficina SCAMPER | SCAMPER | Técnicas de criatividade |
-| 4 · Sala dos Chapéus | Seis Chapéus | Cocriação, avaliação de ideias |
-| 5 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
-| 6 · Sala de Cocriação | Votação + matriz impacto x esforço + cartão da ideia | Cocriação, validação, do conceito ao projeto |
-| 7 · Laboratório de Protótipos | Protótipo barato + 3 personas simuladas por briefing (reação, entrevista, versão 2, aprendizados) | Prototipação e validação de ideias |
-| 8 · Escritório de Projetos | Project Model Canvas enxuto (8 blocos): justificativa, objetivo SMART, produto, stakeholders, entregas, riscos com resposta, marcos e custos; sugestões vindas das salas anteriores | Project Model Canvas: da solução ao projeto |
+| 2 · Oficina do Oráculo | Montar o prompt (5 peças), receber a resposta simulada com defeitos plantados, julgar, curar, reescrever e refinar em até 2 tentativas | IA Generativa aplicada a Design Thinking |
+| 3 · Tempestade | Brainstorming | Técnicas de criatividade, ideação |
+| 4 · Oficina SCAMPER | SCAMPER | Técnicas de criatividade |
+| 5 · Sala dos Chapéus | Seis Chapéus | Cocriação, avaliação de ideias |
+| 6 · Estúdio Crazy 8 | Crazy 8 + analogia forçada | Ideação, prototipação rápida |
+| 7 · Sala de Cocriação | Votação + matriz impacto x esforço + cartão da ideia | Cocriação, validação, do conceito ao projeto |
+| 8 · Laboratório de Protótipos | Protótipo barato + 3 personas simuladas por briefing (reação, entrevista, versão 2, aprendizados) | Prototipação e validação de ideias |
+| 9 · Escritório de Projetos | Project Model Canvas enxuto (8 blocos): justificativa, objetivo SMART, produto, stakeholders, entregas, riscos com resposta, marcos e custos; sugestões vindas das salas anteriores | Project Model Canvas: da solução ao projeto |
 
 O briefing (persona, dor, restrição) cobre pesquisa/personas; o **Oráculo** (IA simulada) cobre IA Generativa aplicada a Design Thinking.
 
@@ -71,6 +72,7 @@ Para deploy automático a cada push, use a integração *Workers Builds* da Clou
 
 ## Personalizar
 
+- **Oficina do Oráculo** (andar 2, id interno 9): peças do prompt, respostas pré-escritas e gabarito dos defeitos em `src/oraculo-ia.js` (3 níveis de resposta por briefing, conforme a qualidade do prompt; o gabarito fica só no servidor).
 - **Imersão** (andar 1, id interno 7): entrevistas e anotações de campo em `src/empatia.js` (12 anotações por briefing; o gabarito fica só no servidor). A ordem dos andares é `ORDER` em `shared.js`; os ids das salas não mudam.
 - **Personas de teste** (sala 6): `src/personas.js` (3 por briefing, com regras de reação e falas) e características/perguntas em `shared.js`.
 - **Briefings**: `public/js/shared.js` (`BRIEFINGS`) e as respostas do Oráculo para cada um em `src/oracle.js`.

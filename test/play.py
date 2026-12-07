@@ -66,6 +66,32 @@ with sync_playwright() as p:
     shot('00b_imersao_mapa', esc)
     click_any('Encerrar sala'); settle(0.5); shot('00c_imersao_resultado')
     click_any('Subir de elevador'); settle(3.0)
+    # ---- Sala 9 (Oficina do Oráculo)
+    click_any('Começar a fase')
+    for piece in ['papel', 'contexto', 'restricao', 'formato', 'criterio']:
+        good = {'papel': 1, 'contexto': 2, 'restricao': 0, 'formato': 2, 'criterio': 1}[piece]
+        pg = has(f'[data-act="ai-pick"][data-piece="{piece}"]:not([disabled])')[0]
+        pg.locator(f'[data-act="ai-pick"][data-piece="{piece}"]').nth(0 if piece in ('papel',) else good if False else 0).click(); settle(0.4)
+    shot('00d_oraculo_prompt_ruim')
+    click_any('Enviar o prompt'); settle(0.6)
+    click_any('Revisar a resposta'); settle(0.6)
+    cur = has('[data-act="ai-pick"]:not([disabled])')[0]
+    for piece in ['papel', 'contexto', 'restricao', 'formato', 'criterio']:
+        good = {'papel': 1, 'contexto': 2, 'restricao': 0, 'formato': 2, 'criterio': 1}[piece]
+        for pg in has(f'[data-act="ai-pick"][data-piece="{piece}"]:not([disabled])')[:1]:
+            pg.locator(f'[data-act="ai-pick"][data-piece="{piece}"]').nth(good).click(); settle(0.4)
+    click_any('Enviar novo prompt'); settle(0.8)
+    pv = has('[data-aiv]')[0]
+    for i in range(5):
+        pv.locator('[data-aiv]').nth(i).select_option(['ok', 'ok', 'ok', 'inventada', 'ok'][i]); settle(0.4)
+    ck = has('[data-act="ai-keep"]:not([disabled])')[0]
+    for i in (0, 1, 2): ck.locator('[data-act="ai-keep"]').nth(i).click(); settle(0.4)
+    esc = has('#aiw-rewrite:not([readonly])')[0]
+    esc.fill('#aiw-rewrite', 'Rodízio de marmitas entre colegas com lista por turno.'); settle(0.3)
+    esc.fill('#aiw-note', 'A IA deu boas opções rápidas, mas inventou um dado sem fonte.'); settle(0.9)
+    shot('00e_oraculo_revisao', esc)
+    click_any('Encerrar sala'); settle(0.5); shot('00f_oraculo_resultado')
+    click_any('Subir de elevador'); settle(3.0)
     # ---- Sala 1
     click_any('Começar a fase')
     add_ideas(['Cardápio fixo com número de pedido', 'Planilha simples com os pedidos da semana', 'Etiquetas de cor no WhatsApp Business',

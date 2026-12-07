@@ -14,9 +14,9 @@ export const MEMBER_COLORS = ['#ff6b6b', '#4dabf7', '#ffd43b', '#51cf66', '#cc5d
 
 export const MAX_MEMBERS = 8;
 // Ordem das salas no prédio (os ids ficam estáveis; a Imersão, id 7, é a primeira).
-export const ORDER = [7, 1, 2, 3, 4, 5, 6, 8];
+export const ORDER = [7, 9, 1, 2, 3, 4, 5, 6, 8];
 export const LAST_ROOM = 8; // id da última sala jogável
-export const FINAL_ROOM = 9; // Cofre
+export const FINAL_ROOM = 10; // Cofre
 export const posOf = (room) => (room === FINAL_ROOM ? ORDER.length + 1 : room === 0 ? 0 : ORDER.indexOf(room) + 1);
 export const ORACLE_COST = 10; // pontos por uso do Oráculo
 export const PASS_COST = 15; // pontos por "passe" de elevador
@@ -33,7 +33,25 @@ export const ROOMS = [
   { id: 6, name: 'Laboratório de Protótipos', tech: 'Prototipação e validação com usuários', color: '#7950f2', diverge: 480, organize: 480 },
   { id: 7, name: 'Laboratório de Imersão', tech: 'Pesquisa, entrevista e Mapa da Empatia', color: '#15aabf', diverge: 360, organize: 420 },
   { id: 8, name: 'Escritório de Projetos', tech: 'Project Model Canvas (versão enxuta)', color: '#e8590c', diverge: 420, organize: 540 },
+  { id: 9, name: 'Oficina do Oráculo', tech: 'IA Generativa aplicada a Design Thinking', color: '#ae3ec9', diverge: 300, organize: 420 },
 ];
+
+// Sala 9 (Oficina do Oráculo): peças do prompt, quem as monta e os tipos de defeito da resposta da IA.
+export const AI_PIECES = {
+  papel: { name: 'Papel', role: 'Escriba', hint: 'Quem a IA deve ser?' },
+  contexto: { name: 'Contexto', role: 'Curador', hint: 'Quem é a pessoa e qual é a dor?' },
+  restricao: { name: 'Restrição', role: 'Curador', hint: 'O que a solução não pode exigir?' },
+  formato: { name: 'Formato', role: 'Escriba', hint: 'Como a resposta deve vir?' },
+  criterio: { name: 'Critério', role: 'Provocador', hint: 'O que torna uma ideia boa?' },
+};
+export const AI_VERDICTS = {
+  ok: 'Aproveitável',
+  generica: 'Genérica demais',
+  inventada: 'Dado inventado',
+  viola: 'Viola a restrição',
+};
+export const AI_KEEP_MAX = 3;
+export const AI_MAX_ROUNDS = 2;
 
 // Sala 8: marcos e riscos do Project Model Canvas.
 // Sensibilidade da originalidade: uma ideia é "repetida" quando a semelhança com a de outro grupo chega ao limite.

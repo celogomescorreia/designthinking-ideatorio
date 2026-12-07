@@ -163,6 +163,10 @@ table.score td:last-child { text-align: right; font-weight: 900; white-space: no
 
 .origctl select { margin: 3px 0 6px; font-size: 12px; padding: 3px 6px; width: auto; max-width: 100%; }
 .origctl select.ov { border-color: var(--acc); }
+button.opt { display: block; width: 100%; text-align: left; margin: 5px 0; padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: rgba(255,255,255,.04); color: var(--txt); font: inherit; font-size: 13px; cursor: pointer; }
+button.opt.sel { border-color: var(--acc); background: rgba(255,255,255,.12); font-weight: 700; }
+button.opt:disabled { cursor: default; opacity: .75; }
+pre.prompt { white-space: pre-wrap; font: inherit; font-size: 12.5px; background: rgba(0,0,0,.25); border-radius: 8px; padding: 8px; margin: 6px 0 0; }
 .qlist { display: flex; flex-direction: column; gap: 6px; }
 .qlist .btn { text-align: left; }
 .note { background: rgba(255,255,255,.05); border-radius: 8px; padding: 6px 8px; margin: 6px 0; font-size: 13px; }

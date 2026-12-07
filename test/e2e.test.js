@@ -54,7 +54,7 @@ assert.equal(b1.s.members.length, 1);
 
 // quem é quem
 const ROLES = ['Facilitador', 'Escriba', 'Provocador', 'Curador'];
-const ORDER = [7, 1, 2, 3, 4, 5, 6, 8];
+const ORDER = [7, 9, 1, 2, 3, 4, 5, 6, 8];
 const pos = (room) => ORDER.indexOf(room) + 1;
 const holderOf = (c, role) => c.s.members[(ROLES.indexOf(role) + Math.max(0, pos(c.s.room) - 1)) % c.s.members.length].pid;
 const fac = () => (holderOf(a1, 'Facilitador') === a1.pid ? a1 : a2);
@@ -67,6 +67,17 @@ async function imersao(clients) {
   by('Facilitador').send({ t: 'finish' }); await sleep(250);
   assert.equal(clients[0].s.phase, 'result');
   by('Facilitador').send({ t: sc0(clients[0]) }); await sleep(200);
+  assert.equal(clients[0].s.room, 9);
+  // Oficina do Oráculo: monta um prompt (opção 0 de cada peça), envia, revisa e sobe
+  by('Facilitador').send({ t: 'begin' }); await sleep(150);
+  const owner = { papel: 'Escriba', formato: 'Escriba', contexto: 'Curador', restricao: 'Curador', criterio: 'Provocador' };
+  for (const [piece, role] of Object.entries(owner)) { by(role).send({ t: 'aiPick', piece, opt: `${piece}0` }); await sleep(60); }
+  by('Facilitador').send({ t: 'aiSend' }); await sleep(150);
+  assert.equal(clients[0].s.ai.rounds.length, 1);
+  assert.ok(!JSON.stringify(clients[0].s).includes('"flaw"'), 'gabarito não vaza');
+  by('Facilitador').send({ t: 'toOrganize' }); await sleep(150);
+  by('Facilitador').send({ t: 'finish' }); await sleep(250);
+  by('Facilitador').send({ t: clients[0].s.scores[9].stars >= 1 ? 'next' : 'pass' }); await sleep(200);
   assert.equal(clients[0].s.room, 1);
 }
 const sc0 = (c) => (c.s.scores[7].stars >= 1 ? 'next' : 'pass');

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { newTeam, addMember, act, rolesOf, holderOf, totalScore, view, setOrig, recalcOrig } from '../src/game.js';
 import { EMP, truthOf } from '../src/empatia.js';
+import { optionsFor, PIECES, flawOf } from '../src/oraculo-ia.js';
 
 const s = newTeam({ classCode: 'T1', code: 'g1', name: 'Grupo 1', briefingId: 'marina' });
 const P = ['a', 'b', 'c'];
@@ -37,6 +38,36 @@ must(who('Facilitador'), { t: 'finish' });
 console.log('Sala 7', s.scores[7]);
 assert.ok(s.scores[7].total >= 75 && s.scores[7].hmw !== 1);
 assert.equal(s.scores[7].ask, 25);
+advanceRoom0();
+assert.equal(s.room, 9); // Oficina do Oráculo vem logo depois da Imersão
+must(who('Facilitador'), { t: 'begin' });
+{
+  const opts = optionsFor('marina', true), owner = { papel: 'Escriba', formato: 'Escriba', contexto: 'Curador', restricao: 'Curador', criterio: 'Provocador' };
+  assert.equal(run(who('Facilitador'), { t: 'aiSend' }).ok, false); // faltam peças
+  const wrong = Object.keys(owner).find((k) => who(owner[k]) !== who('Facilitador'));
+  assert.equal(run(who('Facilitador'), { t: 'aiPick', piece: 'criterio', opt: 'criterio1' }).ok, who('Provocador') === who('Facilitador'));
+  // 1ª tentativa: prompt fraco (só 2 peças boas)
+  for (const k of PIECES) must(who(owner[k]), { t: 'aiPick', piece: k, opt: opts[k].find((o) => (['papel', 'criterio'].includes(k) ? o.good : !o.good)).id });
+  assert.equal(run(who('Escriba'), { t: 'aiPick', piece: 'papel', opt: 'xx' }).ok, false);
+  must(who('Facilitador'), { t: 'aiSend' });
+  assert.equal(s.ai.rounds[0].quality, 2); assert.equal(s.ai.rounds[0].tier, 'ruim');
+  assert.ok(!JSON.stringify(view(s, online, 1)).includes('"flaw"'));
+  must(who('Facilitador'), { t: 'toOrganize' });
+  // 2ª tentativa: refinam o prompt (todas boas) e reenviam
+  for (const k of PIECES) must(who(owner[k]), { t: 'aiPick', piece: k, opt: opts[k].find((o) => o.good).id });
+  must(who('Facilitador'), { t: 'aiSend' });
+  assert.equal(s.ai.rounds[1].quality, 5); assert.equal(s.ai.rounds[1].tier, 'bom');
+  assert.equal(run(who('Facilitador'), { t: 'aiSend' }).ok, false); // só 2 tentativas
+  const last = s.ai.rounds[1];
+  last.items.forEach((it, i) => must(who('Provocador'), { t: 'aiVerdict', id: it.id, v: flawOf('marina', 'bom', i) }));
+  const okIds = last.items.filter((_, i) => flawOf('marina', 'bom', i) === 'ok').map((it) => it.id);
+  okIds.slice(0, 3).forEach((id) => must(who('Curador'), { t: 'aiKeep', id }));
+  assert.equal(run(who('Curador'), { t: 'aiKeep', id: okIds[3] }).ok, false); // máx. 3
+  must(who('Escriba'), { t: 'aiWrite', rewrite: 'Rodízio de marmitas com lista por turno e etiqueta com data.', note: 'A IA ajudou com opções rápidas, mas inventou um dado e sugeriu algo caro.' });
+  must(who('Facilitador'), { t: 'finish' });
+  console.log('Sala 9', s.scores[9]);
+  assert.ok(s.scores[9].total >= 95 && s.scores[9].detect === 25 && s.scores[9].curate === 15 && s.scores[9].iter === 10);
+}
 advanceRoom0();
 assert.equal(s.room, 1);
 // papéis só do titular (todos online)

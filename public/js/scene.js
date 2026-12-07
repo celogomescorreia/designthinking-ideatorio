@@ -1,9 +1,9 @@
 // Cena isométrica desenhada em canvas: prédio (hub), salas, avatares, post-its voando, confete.
-import { ROOMS, HATS, HAT_KEYS, LENSES, ORDER, posOf, QUADS } from './shared.js';
+import { ROOMS, HATS, HAT_KEYS, LENSES, ORDER, posOf, QUADS, AI_PIECES } from './shared.js';
 
 const TW = 64, TH = 32;
 const ROLE_EMOJI = { Facilitador: '⏱️', Escriba: '✍️', Provocador: '💡', Curador: '🗂️' };
-const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Protótipos', 'Imersão', 'Projeto', 'Cofre'];
+const ROOM_SHORT = ['Lobby', 'Tempestade', 'SCAMPER', 'Chapéus', 'Crazy 8', 'Cocriação', 'Protótipos', 'Imersão', 'Projeto', 'Oráculo', 'Cofre'];
 
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const css = (a, al = 1) => `rgba(${a[0] | 0},${a[1] | 0},${a[2] | 0},${al})`;
@@ -294,6 +294,22 @@ export function createScene(canvas) {
         planeText(String(n + 1), 0, (y0 + y1) / 2, (zt + zb) / 2, 'y', 18, idea ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.45)');
       }
     }
+    if (room === 9) {
+      // Console do Oráculo: 5 peças do prompt acendem; barras mostram a resposta
+      const a = S.ai, keys = Object.keys(AI_PIECES), last = a.rounds[a.rounds.length - 1];
+      poly([P(0, 0.8, 124), P(0, 6.2, 124), P(0, 6.2, 36), P(0, 0.8, 36)], 'rgba(10,12,35,.6)', 'rgba(255,255,255,.4)', 1.5);
+      keys.forEach((k, n) => {
+        const y0 = 0.95 + n * 1.02;
+        poly([P(0, y0, 118), P(0, y0 + 0.92, 118), P(0, y0 + 0.92, 96), P(0, y0, 96)], a.picks[k] ? 'rgba(229,153,247,.9)' : 'rgba(255,255,255,.1)', 'rgba(255,255,255,.3)');
+        planeText(AI_PIECES[k].name.slice(0, 4).toUpperCase(), 0, y0 + 0.46, 107, 'y', 6, a.picks[k] ? '#2b1233' : 'rgba(255,255,255,.55)', 'center', '800');
+      });
+      for (let i = 0; i < 5; i++) {
+        const z = 86 - i * 11, v = last && S.ai.verdicts[last.items[i].id];
+        poly([P(0, 1.0, z), P(0, 5.9, z), P(0, 5.9, z - 8), P(0, 1.0, z - 8)], last ? (v ? (v === 'ok' ? 'rgba(64,192,87,.75)' : 'rgba(250,82,82,.7)') : 'rgba(255,255,255,.35)') : 'rgba(255,255,255,.08)');
+      }
+      const rp = P(5.2, 3.5, 0);
+      c.font = `${30 * k}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🤖', rp.x, rp.y - 26 * k - Math.sin(t * 2) * 3 * k);
+    }
     if (room === 8) {
       // Canvas na parede: 8 blocos que acendem quando preenchidos
       const p = S.pmc, L = (v, n) => String(v || '').trim().length >= n;
@@ -371,8 +387,8 @@ export function createScene(canvas) {
   // ---------- prédio (hub) ----------
   function drawHub(t) {
     const LH = 64, L = ORDER.length + 2;
-    k = Math.min(W / 360, H / 925);
-    ox = W / 2 - 30 * k; oy = (H - 905 * k) / 2 + 700 * k;
+    k = Math.min(W / 360, H / 990);
+    ox = W / 2 - 30 * k; oy = (H - 970 * k) / 2 + 765 * k;
     // chão
     poly([P(-2.2, -2.2), P(7, -2.2), P(7, 7), P(-2.2, 7)], 'rgba(255,255,255,.06)');
     const target = S.phase === 'final' ? L - 1 : posOf(S.room);
