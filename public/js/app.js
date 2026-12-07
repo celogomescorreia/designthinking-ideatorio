@@ -145,11 +145,19 @@ let sync = { mode: 'livre', unlocked: 0, paused: false, announce: null, timer: n
 // No modo sincronizado, a próxima sala só abre quando o professor libera.
 const waitingProf = () => sync.mode === 'sincrono' && (S.phase === 'lobby' ? 1 : S.phase === 'result' ? posOf(S.room) + 1 : 0) > sync.unlocked && ['lobby', 'result'].includes(S.phase);
 const waitCard = () => `<div class="card sync-wait">⏳ <b>Aguardando o professor liberar ${S.phase === 'lobby' ? 'a primeira sala' : 'a próxima sala'}.</b><p class="mut small">Enquanto isso, revejam o que fizeram nesta sala e preparem-se para comentar com a turma.</p></div>`;
+let dismissedAnn = 0;
+function renderSyncBar() {
+  const bar = $('#syncBar'); if (!bar) return;
+  const ann = sync.announce && sync.announce.ts !== dismissedAnn ? sync.announce : null;
+  if (!ann && !sync.timer) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false; bar.className = 'sync-bar' + (ann ? '' : ' timer-only');
+  bar.innerHTML = `${ann ? `<span>📢 ${esc(ann.text)}</span>` : ''}${sync.timer ? `<span>⏳ ${esc(sync.timer.label || 'Cronômetro da turma')}: <b id="ctimer"></b></span>` : ''}${ann ? '<button type="button" id="annOk">OK</button>' : ''}`;
+  $('#annOk')?.addEventListener('click', () => { dismissedAnn = ann.ts; renderSyncBar(); });
+  tick();
+}
 function syncBanner() {
   let h = '';
   if (sync.mode === 'sincrono') h += `<div class="sync-chip">🎓 Aula sincronizada · sala liberada até a ${sync.unlocked >= ORDER.length + 1 ? 'final' : sync.unlocked || '—'}</div>`;
-  if (sync.announce) h += `<div class="card announce">📢 <b>Recado do professor:</b> ${esc(sync.announce.text)}</div>`;
-  if (sync.timer) h += `<div class="card ctimer">⏳ Cronômetro da turma${sync.timer.label ? ` · ${esc(sync.timer.label)}` : ''}: <b id="ctimer"></b></div>`;
   return h;
 }
 
@@ -164,7 +172,7 @@ function connect() {
       S = m.s; offset = S.now - Date.now();
       const prevAnn = sync.announce?.ts; sync = m.sync || sync;
       if (sync.announce && sync.announce.ts !== prevAnn && prevAnn !== undefined) toast(`📢 Professor: ${sync.announce.text}`);
-      $('#pauseOv').hidden = !sync.paused;
+      $('#pauseOv').hidden = !sync.paused; renderSyncBar();
       if (S.provocation && S.provocation.n !== prevProv && prevProv !== undefined) toast(`💡 ${S.provocation.by} provoca: ${S.provocation.text}`);
       if (S.lastJudge && S.lastJudge.ts !== prevJudge && prevJudge !== undefined) toast(`⚠️ Julgamento! ${nameOf(S.lastJudge.pid)} criticou cedo demais (−2)`, true);
       render();

@@ -28,7 +28,7 @@ $('#lf').addEventListener('submit', async (e) => {
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws/class?class=${encodeURIComponent(code)}&key=${encodeURIComponent(key)}`);
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'class') { data = m; render(); } };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'class') { data = m; render(); } if (m.t === 'ack') ackMsg(m); };
   ws.onclose = () => setTimeout(connect, 2000);
 }
 
@@ -166,3 +166,10 @@ $('#exportCsv').onclick = () => {
   const blob = new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ideatorio-${code}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
+
+function ackMsg(m) {
+  let el = $('#sAck');
+  if (!el) { el = document.createElement('div'); el.id = 'sAck'; el.className = 'small'; el.style.marginTop = '6px'; $('#sWait').after(el); }
+  el.innerHTML = m.n > 0 ? `✅ ${m.what} enviado para <b>${m.n}</b> aluno(s) conectado(s).` : `⚠️ ${m.what} registrado, mas <b>nenhum aluno está conectado</b> agora.`;
+  clearTimeout(el._t); el._t = setTimeout(() => el.remove(), 6000);
+}

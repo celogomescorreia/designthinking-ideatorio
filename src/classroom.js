@@ -92,12 +92,15 @@ export class ClassRoom extends DurableObject {
   }
 
   async refreshTeams(shift = 0) {
+    let n = 0;
     await Promise.all(Object.keys(this.d.teams).map(async (code) => {
       try {
         const stub = this.env.TEAM.get(this.env.TEAM.idFromName(`${this.d.code}:${code}`));
-        await stub.fetch('https://team-internal/refresh', { method: 'POST', body: JSON.stringify({ cfg: this.d.config, shift }) });
+        const r = await stub.fetch('https://team-internal/refresh', { method: 'POST', body: JSON.stringify({ cfg: this.d.config, shift }) });
+        n += (await r.json()).online || 0;
       } catch { /* segue com os outros grupos */ }
     }));
+    return n;
   }
 
   broadcast() {
@@ -141,7 +144,9 @@ export class ClassRoom extends DurableObject {
       else if (m.timer && Number(m.timer.minutes) > 0) { const min = Math.min(180, Number(m.timer.minutes)); c.timer = { end: now + min * 60000, total: min * 60, label: String(m.timer.label || '').slice(0, 40) }; }
       await this.save();
       this.broadcast();
-      await this.refreshTeams(shift);
+      const n = await this.refreshTeams(shift);
+      const ack = JSON.stringify({ t: 'ack', n, what: m.announce !== undefined ? 'recado' : m.timer !== undefined ? 'cronômetro' : 'ajuste' });
+      for (const w of this.ctx.getWebSockets('teacher')) { try { w.send(ack); } catch { /* ignorar */ } }
     }
     if (m.t === 'recalcOrig') {
       // Recalcula, com o nível atual da turma, a originalidade das salas que os grupos já pontuaram.

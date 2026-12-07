@@ -70,7 +70,7 @@ export class TeamRoom extends DurableObject {
       this.cfg = { ...cfg, at: Date.now(), exists: true };
       if (this.s && shift > 0 && this.s.timerEnd > 0) { this.s.timerEnd += shift; await this.persist(); }
       this.push();
-      return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ ok: true, online: this.online().size }), { headers: { 'content-type': 'application/json' } });
     }
     if (url.hostname === 'team-internal' && url.pathname === '/clear-members' && req.method === 'POST') {
       return new Response(JSON.stringify({ ok: await this.clearMembers() }), { headers: { 'content-type': 'application/json' } });

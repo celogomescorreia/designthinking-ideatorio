@@ -196,3 +196,8 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: 12.5px; background
 .card.announce { border-left: 6px solid #fcc419; }
 .card.ctimer { border-left: 6px solid #15aabf; font-size: 15px; }
 .card.sync-wait { border-left: 6px solid #fcc419; }
+
+.sync-bar { position: sticky; top: 0; z-index: 40; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 14px; background: #fcc419; color: #2b2d42; font-weight: 700; font-size: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.sync-bar.timer-only { background: #15aabf; color: #fff; }
+.sync-bar b { font-variant-numeric: tabular-nums; }
+.sync-bar button { border: 0; border-radius: 999px; padding: 3px 10px; font-weight: 800; cursor: pointer; }
