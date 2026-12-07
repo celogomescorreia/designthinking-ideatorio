@@ -179,7 +179,10 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: 12.5px; background
 .eq b { display: block; }
 .card.hmw { border-left: 6px solid #15aabf; }
 
+.zoom-btn { display: none; position: absolute; right: 8px; bottom: 8px; z-index: 5; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(15,18,45,.85); color: #fff; font: 700 13px system-ui, sans-serif; cursor: pointer; }
 @media (max-width: 920px) {
+  .zoom-btn { display: block; }
+  #stage.big { height: 68vh; }
   #game { height: auto; min-height: 100vh; }
   main { grid-template-columns: 1fr; }
   #stage { height: 40vh; min-height: 260px; }

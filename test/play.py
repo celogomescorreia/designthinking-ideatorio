@@ -240,6 +240,17 @@ with sync_playwright() as p:
     prof.wait_for_selector('.team', timeout=8000); settle(0.6)
     prof.click('details[data-team] summary'); settle(0.4)
     prof.screenshot(path=f'{OUT}/16_professor.png')
+    # celular: botão ampliar cena
+    mctx = b.new_context(viewport={'width': 390, 'height': 800}); mp = mctx.new_page()
+    mp.goto(BASE + '/?class=' + CODE); mp.fill('#jTeam', 'Mobile'); mp.fill('#jName', 'Zé'); mp.click('#joinForm button[type=submit]')
+    mp.wait_for_selector('#zoomBtn', state='visible', timeout=8000); settle(1.0)
+    mp.screenshot(path=f'{OUT}/17_mobile.png'); mp.click('#zoomBtn'); settle(1.2); mp.screenshot(path=f'{OUT}/17_mobile_big.png')
+    assert mp.evaluate("document.querySelector('#stage').offsetHeight") > 400
+    # professor: zerar participantes do grupo "Os Criativos"
+    prof.once('dialog', lambda d: d.accept())
+    prof.locator('[data-clear][data-name="Os Criativos"]').click(); settle(1.5)
+    assert A.is_visible('#join') and not A.is_visible('#game'), 'aluno deveria voltar à entrada'
+    prof.screenshot(path=f'{OUT}/18_prof_sem_participantes.png')
     b.close()
 print('Screenshots em', OUT)
 print('Erros no navegador:', errors or 'nenhum')

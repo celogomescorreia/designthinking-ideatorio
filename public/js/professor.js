@@ -52,6 +52,13 @@ document.addEventListener('click', (e) => {
   ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'resetTeam', code: b.dataset.reset }));
 });
 
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-clear]');
+  if (!b) return;
+  if (!confirm(`Remover todos os participantes do grupo "${b.dataset.name}"?\n\nQuem estiver conectado volta para a tela de entrada. O progresso do jogo é mantido; use "Zerar grupo" para apagá-lo.`)) return;
+  ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'clearMembers', code: b.dataset.clear }));
+});
+
 // Quantas ideias já avaliadas cada nível marcaria como repetidas (ideias sem ajuste manual do professor).
 function origInfo() {
   const ideas = data.teams.flatMap((t) => t.ideas).filter((i) => i.sim !== undefined && !(i.source === 'oracle' && !i.curated));
@@ -116,6 +123,6 @@ function teamCard(t) {
     <div class="mut small">${where} · ${phase}</div><div class="prog">${prog}</div>
     <div class="members">${t.members.map((m) => `<span class="mem ${m.online ? '' : 'off'}" style="--c:${m.color}"><i class="dot"></i>${esc(m.name)}</span>`).join('')}</div>
     <div class="small mut">${scores || 'Sem salas concluídas'}</div>
-    <div class="row" style="margin-top:6px"><button class="btn sm danger" data-reset="${esc(t.code)}" data-name="${esc(t.name)}">↺ Zerar grupo</button></div>
+    <div class="row" style="margin-top:6px"><button class="btn sm danger" data-reset="${esc(t.code)}" data-name="${esc(t.name)}">↺ Zerar grupo</button><button class="btn sm danger" data-clear="${esc(t.code)}" data-name="${esc(t.name)}">👥 Zerar participantes</button></div>
     <details data-team="${esc(t.code)}" ${open.has(t.code) ? 'open' : ''}><summary>Ver ideias (${t.ideas.length})</summary><div class="rooms">${byRoom || '<p class="mut">Sem ideias ainda.</p>'}${aiTxt}${empTxt}${cardTxt}${protoTxt}${pmcTxt}</div></details></div>`;
 }

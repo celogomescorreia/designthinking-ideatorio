@@ -131,6 +131,14 @@ export class ClassRoom extends DurableObject {
         await stub.fetch('https://team-internal/orig', { method: 'POST', body: JSON.stringify({ id: Number(m.id), value: String(m.value ?? '') }) });
       } catch { /* mantém o estado anterior */ }
     }
+    if (m.t === 'clearMembers') {
+      const code = String(m.code || '');
+      if (!this.d.teams[code]) return;
+      try {
+        const stub = this.env.TEAM.get(this.env.TEAM.idFromName(`${this.d.code}:${code}`));
+        await stub.fetch('https://team-internal/clear-members', { method: 'POST' });
+      } catch { /* o painel continua mostrando o estado anterior */ }
+    }
     if (m.t === 'resetTeam') {
       // Zera o jogo de um grupo desta turma (só o professor, que já provou a chave na conexão).
       const code = String(m.code || '');

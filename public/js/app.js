@@ -791,3 +791,13 @@ panel.addEventListener('input', (e) => {
 panel.addEventListener('keydown', (e) => {
   if (e.target.id === 'ideaText' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); panel.querySelector('[data-act="add-idea"]')?.click(); }
 });
+
+// botão "ampliar cena" (celular): alterna a altura do palco
+{
+  const zb = document.getElementById('zoomBtn'), stage = document.getElementById('stage');
+  zb?.addEventListener('click', () => {
+    const big = stage.classList.toggle('big');
+    zb.textContent = big ? '⤡ Reduzir cena' : '⤢ Ampliar cena';
+    if (big) stage.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+}

@@ -49,8 +49,25 @@ export class TeamRoom extends DurableObject {
     return true;
   }
 
+  // Remove todos os participantes do grupo (a pedido do professor), mantendo o progresso do jogo.
+  // Quem estiver conectado volta para a tela de entrada e precisa entrar de novo.
+  async clearMembers() {
+    if (!this.s) return false;
+    this.s.members = [];
+    await this.persist();
+    const msg = JSON.stringify({ t: 'fatal', error: 'O professor removeu os participantes deste grupo. Entre novamente para continuar.' });
+    for (const ws of this.ctx.getWebSockets()) {
+      try { ws.send(msg); ws.serializeAttachment({ pid: null }); ws.close(1000, 'removed'); } catch { /* ignorar */ }
+    }
+    this.report();
+    return true;
+  }
+
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.hostname === 'team-internal' && url.pathname === '/clear-members' && req.method === 'POST') {
+      return new Response(JSON.stringify({ ok: await this.clearMembers() }), { headers: { 'content-type': 'application/json' } });
+    }
     if (url.hostname === 'team-internal' && url.pathname === '/reset' && req.method === 'POST') {
       return new Response(JSON.stringify({ ok: await this.resetGame() }), { headers: { 'content-type': 'application/json' } });
     }

@@ -685,8 +685,14 @@ export function createScene(canvas) {
     const LH = 64, L = ORDER.length + 2;
     k = Math.min(W / 360, H / 990);
     ox = W / 2 - 30 * k; oy = (H - 970 * k) / 2 + 765 * k;
-    // chão
-    poly([P(-2.2, -2.2), P(7, -2.2), P(7, 7), P(-2.2, 7)], 'rgba(255,255,255,.06)');
+    // céu estrelado
+    c.fillStyle = '#fff';
+    for (let n = 0; n < 46; n++) { const sx = (n * 977 % 1000) / 1000 * W, sy = (n * 613 % 1000) / 1000 * H * 0.8; c.globalAlpha = 0.2 + 0.35 * Math.abs(Math.sin(t * 0.8 + n)); c.beginPath(); c.arc(sx, sy, (n % 3 ? 0.9 : 1.6), 0, 7); c.fill(); }
+    c.globalAlpha = 1;
+    // chão e calçada
+    poly([P(-2.2, -2.2), P(7, -2.2), P(7, 7.5), P(-2.2, 7.5)], 'rgba(255,255,255,.06)');
+    poly([P(-0.5, 4, 0), P(4.6, 4, 0), P(4.6, 7.2, 0), P(-0.5, 7.2, 0)], 'rgba(255,255,255,.07)', 'rgba(255,255,255,.1)', 1);
+    for (let n = 0; n < 5; n++) poly([P(1.7, 4.2 + n * 0.62, 0), P(2.7, 4.2 + n * 0.62, 0), P(2.7, 4.55 + n * 0.62, 0), P(1.7, 4.55 + n * 0.62, 0)], 'rgba(255,255,255,.12)');
     const target = S.phase === 'final' ? L - 1 : posOf(S.room);
     const here_ = posOf(S.room);
     st.elev += (target - st.elev) * Math.min(1, st.dt * 2.2);
@@ -706,7 +712,11 @@ export function createScene(canvas) {
       // janelas na face esquerda
       for (let w = 0; w < 3; w++) {
         const x0 = 0.45 + w * 1.15;
-        poly([P(x0, 4, z0 + h - 12), P(x0 + 0.7, 4, z0 + h - 12), P(x0 + 0.7, 4, z0 + 14), P(x0, 4, z0 + 14)], locked ? 'rgba(20,22,50,.7)' : 'rgba(255,244,200,.85)', 'rgba(0,0,0,.3)');
+        poly([P(x0, 4, z0 + h - 12), P(x0 + 0.7, 4, z0 + h - 12), P(x0 + 0.7, 4, z0 + 14), P(x0, 4, z0 + 14)], locked ? 'rgba(20,22,50,.7)' : (here && Math.sin(t * 2 + w * 1.7) > 0.7 ? 'rgba(255,255,255,.98)' : 'rgba(255,244,200,.85)'), 'rgba(0,0,0,.3)');
+      }
+      if (lv === 0) { // porta e toldo do lobby
+        poly([P(2.45, 4, z0 + 40), P(3.35, 4, z0 + 40), P(3.35, 4, z0), P(2.45, 4, z0)], '#5c3d2e', 'rgba(0,0,0,.4)');
+        poly([P(2.3, 4, z0 + 44), P(3.5, 4, z0 + 44), P(3.5, 4.5, z0 + 38), P(2.3, 4.5, z0 + 38)], '#e03131', 'rgba(0,0,0,.3)');
       }
       if (here) { c.save(); c.shadowColor = '#fff'; c.shadowBlur = 18 * k; poly([P(0, 4, z0 + h), P(4, 4, z0 + h), P(4, 4, z0), P(0, 4, z0)], null, '#ffffff', 3); c.restore(); }
       // rótulo
@@ -721,6 +731,14 @@ export function createScene(canvas) {
     const ztop = L * LH - 5;
     box(1.2, 1.2, ztop, 1.6, 1.0, 14, '#f08c00', 'rgba(0,0,0,.3)');
     box(1.15, 1.15, ztop + 14, 1.7, 1.1, 8, '#ffd43b', 'rgba(0,0,0,.3)');
+    { const cp2 = P(2, 1.7, ztop + 26), final = S.phase === 'final';
+      c.save(); c.globalCompositeOperation = 'lighter';
+      const rg = c.createRadialGradient(cp2.x, cp2.y, 2, cp2.x, cp2.y, (final ? 70 : 38) * k);
+      rg.addColorStop(0, `rgba(255,224,102,${final ? 0.75 : 0.35 + 0.15 * Math.sin(t * 2)})`); rg.addColorStop(1, 'rgba(255,224,102,0)');
+      c.fillStyle = rg; c.beginPath(); c.arc(cp2.x, cp2.y, (final ? 70 : 38) * k, 0, 7); c.fill();
+      if (final) { c.strokeStyle = 'rgba(255,236,150,.5)'; c.lineWidth = 3 * k; for (let r = 0; r < 8; r++) { const a = r * Math.PI / 4 + t * 0.4; c.beginPath(); c.moveTo(cp2.x + Math.cos(a) * 26 * k, cp2.y + Math.sin(a) * 26 * k); c.lineTo(cp2.x + Math.cos(a) * 62 * k, cp2.y + Math.sin(a) * 62 * k); c.stroke(); } }
+      c.restore(); }
+    { const fp = P(0.3, 0.3, ztop); c.strokeStyle = '#ced4da'; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(fp.x, fp.y); c.lineTo(fp.x, fp.y - 38 * k); c.stroke(); c.fillStyle = '#ff6b6b'; c.beginPath(); c.moveTo(fp.x, fp.y - 38 * k); c.lineTo(fp.x + (20 + Math.sin(t * 4) * 3) * k, fp.y - 32 * k); c.lineTo(fp.x, fp.y - 26 * k); c.fill(); }
 
     // poço do elevador e cabine
     box(4.05, 0.05, 0, 0.75, 0.75, L * LH - 5, '#2b2d52', 'rgba(255,255,255,.12)');
@@ -732,7 +750,7 @@ export function createScene(canvas) {
 
     // avatares no chão (lobby / cofre)
     if (S.phase === 'lobby' || S.phase === 'final') {
-      S.members.forEach((m, i) => avatar(m, 5.4 + (i % 3) * 0.6, 1.0 + Math.floor(i / 3) * 1.0, t, i, { jump: S.phase === 'final', scale: 0.9 }));
+      S.members.forEach((m, i) => avatar(m, 0.3 + (i % 4) * 1.0, 5.0 + Math.floor(i / 4) * 1.1, t, i, { jump: S.phase === 'final', scale: 1.05 }));
     }
   }
 
