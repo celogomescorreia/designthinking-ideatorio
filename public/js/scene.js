@@ -282,7 +282,6 @@ export function createScene(canvas) {
     }
 
     roomProps(room, t, col);
-    themeProps(room, t);
     hourglass(6.35, 0.75);
     plant(0.55, 0.55, t);
 
@@ -307,6 +306,7 @@ export function createScene(canvas) {
       const gx = 2.95 + (n % 3) * 0.42, gy = 2.95 + Math.floor(n / 3) * 0.6;
       box(gx, gy, 26, 0.3, 0.3, 2, m?.color || '#ffd43b');
     }
+    themeProps(room, t);
     front.sort(byDepth).forEach(draw);
 
     // flyers
