@@ -204,6 +204,7 @@ function renderPanel() {
   const act = document.activeElement;
   const keep = {};
   panel.querySelectorAll('input[id],textarea[id],select[id]').forEach((el) => {
+    if (el.readOnly || el.disabled) return; // campos só de leitura sempre refletem o servidor
     keep[el.id] = { v: el.value, focus: el === act, s: el.selectionStart, e: el.selectionEnd, k: el.hasAttribute('data-keep') };
   });
   const st = panel.scrollTop;
