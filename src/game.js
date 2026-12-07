@@ -846,6 +846,11 @@ export function act(s, pid, m, ctx) {
   if (!me) return err('Jogador desconhecido.');
   const fn = A[m?.t];
   if (!fn) return err('Ação inválida.');
+  if (ctx?.paused) return err('A turma está em pausa. Aguarde o professor retomar.');
+  if (ctx?.sync && ['start', 'next', 'pass'].includes(m.t)) {
+    const nextPos = m.t === 'start' ? 1 : posOf(s.room) + 1;
+    if (nextPos > ctx.sync.unlocked) return err('Aguardando o professor liberar a próxima sala.');
+  }
   return fn(s, me, m, ctx) || ok;
 }
 

@@ -74,8 +74,33 @@ document.addEventListener('click', (e) => {
   if (confirm('Recalcular a originalidade das salas já pontuadas com o nível escolhido? Os pontos e as estrelas dos grupos podem mudar.')) ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'recalcOrig' }));
 });
 
+const sendSync = (o) => ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'sync', ...o }));
+$('#sMode').addEventListener('change', () => sendSync({ mode: $('#sMode').value }));
+$('#sNext').onclick = () => sendSync({ unlock: 'next' });
+$('#sPrev').onclick = () => sendSync({ unlock: 'prev' });
+$('#sPause').onclick = () => sendSync({ paused: !data?.config.paused });
+$('#sSend').onclick = () => { sendSync({ announce: $('#sMsg').value }); };
+$('#sClear').onclick = () => { $('#sMsg').value = ''; sendSync({ announce: '' }); };
+$('#sTimer').onclick = () => sendSync({ timer: { minutes: Number($('#sMin').value) || 5 } });
+$('#sTimerOff').onclick = () => sendSync({ timer: null });
+function syncRender() {
+  const c = data.config, on = c.mode === 'sincrono', u = c.unlocked || 0;
+  if (document.activeElement !== $('#sMode')) $('#sMode').value = on ? 'sincrono' : 'livre';
+  $('#sSyncCtl').hidden = !on;
+  $('#sUnlocked').innerHTML = `Liberado até: <b>${u === 0 ? 'nenhuma sala' : u >= ORDER.length + 1 ? 'Cofre' : 'Sala ' + u + ' · ' + ROOMS[ORDER[u - 1]].name}</b>`;
+  $('#sNext').disabled = u >= ORDER.length + 1; $('#sPrev').disabled = u <= 0;
+  $('#sPause').textContent = c.paused ? '▶ Retomar turma' : '⏸ Pausar turma';
+  $('#sPause').classList.toggle('danger', !!c.paused);
+  if (on) {
+    const waiting = data.teams.filter((t) => (t.phase === 'lobby' && u < 1) || (t.phase === 'result' && posOf(t.room) + 1 > u));
+    const ready = data.teams.filter((t) => t.phase === 'result' && posOf(t.room) === u);
+    $('#sWait').innerHTML = `⏳ ${waiting.length} de ${data.teams.length} grupo(s) esperando liberação${waiting.length ? ': ' + waiting.map((t) => esc(t.name)).join(', ') : ''}. ${ready.length ? `${ready.length} já terminaram a sala ${u}.` : ''}`;
+  } else $('#sWait').textContent = '';
+}
+
 function render() {
   const c = data.config;
+  syncRender();
   if (document.activeElement?.tagName !== 'SELECT') {
     $('#cOrig').value = c.originality || 'padrao';
     $('#cBrief').value = c.briefingId; $('#cOracle').value = c.oracle ? '1' : '0';

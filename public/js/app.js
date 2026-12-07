@@ -141,6 +141,18 @@ $('#joinForm').addEventListener('submit', async (e) => {
   connect();
 });
 
+let sync = { mode: 'livre', unlocked: 0, paused: false, announce: null, timer: null };
+// No modo sincronizado, a próxima sala só abre quando o professor libera.
+const waitingProf = () => sync.mode === 'sincrono' && (S.phase === 'lobby' ? 1 : S.phase === 'result' ? posOf(S.room) + 1 : 0) > sync.unlocked && ['lobby', 'result'].includes(S.phase);
+const waitCard = () => `<div class="card sync-wait">⏳ <b>Aguardando o professor liberar ${S.phase === 'lobby' ? 'a primeira sala' : 'a próxima sala'}.</b><p class="mut small">Enquanto isso, revejam o que fizeram nesta sala e preparem-se para comentar com a turma.</p></div>`;
+function syncBanner() {
+  let h = '';
+  if (sync.mode === 'sincrono') h += `<div class="sync-chip">🎓 Aula sincronizada · sala liberada até a ${sync.unlocked >= ORDER.length + 1 ? 'final' : sync.unlocked || '—'}</div>`;
+  if (sync.announce) h += `<div class="card announce">📢 <b>Recado do professor:</b> ${esc(sync.announce.text)}</div>`;
+  if (sync.timer) h += `<div class="card ctimer">⏳ Cronômetro da turma${sync.timer.label ? ` · ${esc(sync.timer.label)}` : ''}: <b id="ctimer"></b></div>`;
+  return h;
+}
+
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws/team?class=${encodeURIComponent(cls.code)}&team=${encodeURIComponent(cls.team)}&teamName=${encodeURIComponent(cls.team)}`);
@@ -150,6 +162,9 @@ function connect() {
     if (m.t === 'state') {
       const prevProv = S?.provocation?.n, prevJudge = S?.lastJudge?.ts;
       S = m.s; offset = S.now - Date.now();
+      const prevAnn = sync.announce?.ts; sync = m.sync || sync;
+      if (sync.announce && sync.announce.ts !== prevAnn && prevAnn !== undefined) toast(`📢 Professor: ${sync.announce.text}`);
+      $('#pauseOv').hidden = !sync.paused;
       if (S.provocation && S.provocation.n !== prevProv && prevProv !== undefined) toast(`💡 ${S.provocation.by} provoca: ${S.provocation.text}`);
       if (S.lastJudge && S.lastJudge.ts !== prevJudge && prevJudge !== undefined) toast(`⚠️ Julgamento! ${nameOf(S.lastJudge.pid)} criticou cedo demais (−2)`, true);
       render();
@@ -224,6 +239,8 @@ function tick() {
   const left = remaining();
   el.textContent = S.timerEnd ? (left > 0 ? fmt(left) : '⏰ Tempo!') : '';
   el.classList.toggle('low', !!S.timerEnd && left < 30);
+  const ct = $('#ctimer');
+  if (ct && sync.timer) { const l = Math.max(0, (sync.timer.end - (Date.now() + offset)) / 1000); ct.textContent = l > 0 ? fmt(l) : '⏰ Tempo!'; }
   const bar = $('#tbar'); if (bar) bar.style.width = S.timerTotal ? `${Math.min(100, (left / S.timerTotal) * 100)}%` : '0%';
 }
 setInterval(tick, 500);
@@ -336,19 +353,19 @@ function buildPanel() {
     case 'result': body = viewResult(); break;
     case 'final': body = viewFinal(); break;
   }
-  return head + prov + hmwBanner() + (S.phase !== 'lobby' && S.phase !== 'final' ? membersBar() : '') + body + themes;
+  return head + syncBanner() + prov + hmwBanner() + (S.phase !== 'lobby' && S.phase !== 'final' ? membersBar() : '') + body + themes;
 }
 
 function viewLobby() {
   return `${briefCard(true)}
     <div class="card"><h3>🏢 Como funciona</h3>
-      <ul><li>6 salas: 5 técnicas de criatividade e a prototipação com validação. Para subir de andar é preciso ao menos <b>1 estrela</b> (50 pts).</li>
+      <ul><li>9 salas: imersão, técnicas de criatividade, prototipação, plano do projeto e IA generativa. Para subir de andar é preciso ao menos <b>1 estrela</b> (50 pts).</li>
       <li>Cada sala vale até <b>100 pontos</b>: fluência, flexibilidade, originalidade, elaboração e aderência ao briefing.</li>
       <li>Papéis rotativos: ⏱️ Facilitador · ✍️ Escriba · 💡 Provocador · 🗂️ Curador.</li>
       <li>🔮 O Oráculo (IA) ajuda, mas custa ${ORACLE_COST} pts e suas ideias valem 50% até vocês as <b>curarem</b>.</li></ul></div>
     <div class="card"><h3>👥 Seu grupo (${S.members.length})</h3>${membersBar()}
       <p class="mut small">Convide os colegas: turma <b>${esc(S.classCode)}</b>, grupo <b>${esc(S.name)}</b>.</p></div>
-    <button class="btn primary big" data-send='{"t":"start"}'>Entrar no elevador ▶</button>`;
+    ${waitingProf() ? waitCard() : '<button class="btn primary big" data-send=\'{"t":"start"}\'>Entrar no elevador ▶</button>'}`;
 }
 
 function viewIntro() {
@@ -676,7 +693,8 @@ function viewResult() {
   const counts = S.room === 9 ? `prompt ${c.quality}/5 · ${c.correct}/${c.total} defeitos identificados · ${c.keptOk}/${c.kept} ideias aproveitáveis escolhidas · ${c.rounds} tentativa(s)` : S.room === 8 ? `${c.filled}/${c.blocks} blocos completos · ${c.riskDone}/3 riscos com resposta · ${c.checks}/3 itens da autoavaliação` : S.room === 7 ? `${c.asked}/6 perguntas · ${c.right}/${c.notes} anotações no quadrante certo · ${c.good} acertos e ${c.bad} erros em dores e ganhos` : S.room === 6 ? `${c.tested}/${c.personas} personas testadas · ${c.asked} entrevistadas · aceitação ${c.acceptance}% · versão ${c.version}` : S.room === 5 ? `${c.finalists} finalistas · ${c.placed} na matriz · ${c.voters} votantes` : `${c.ideas} ideias válidas · ${c.themes} temas · ${c.originals} originais · detalhadas: ${c.detailed}${c.oracle ? ` · ${c.oracle} do Oráculo` : ''}`;
   const stars = '★'.repeat(sc.stars) + '☆'.repeat(3 - sc.stars);
   let action;
-  if (sc.stars >= 1 || sc.passed) action = facilBtn(S.room === LAST_ROOM ? 'Abrir o Cofre 🏆' : 'Subir de elevador ▶', { t: 'next' });
+  if ((sc.stars >= 1 || sc.passed) && waitingProf()) action = waitCard();
+  else if (sc.stars >= 1 || sc.passed) action = facilBtn(S.room === LAST_ROOM ? 'Abrir o Cofre 🏆' : 'Subir de elevador ▶', { t: 'next' });
   else action = `<div class="card"><b>0 estrela</b>: vocês precisam de pelo menos ${STAR_STEPS[0]} pts para subir.</div>${canDo('Facilitador') ? `<div class="row"><button class="btn primary grow" data-send='{"t":"repeat"}'>↻ Repetir a sala</button><button class="btn danger grow" data-send='{"t":"pass"}'>🎟️ Usar passe (−${PASS_COST} pts)</button></div>` : '<p class="mut">Aguardando o Facilitador decidir.</p>'}`;
   return `<div class="card"><div class="bigstars">${stars}</div><div class="bigscore">${sc.total} / 100</div><p class="mut small" style="text-align:center">${counts}</p></div>
     <div class="card"><table class="score">${rows}${mods.map(([l, v, c2]) => `<tr><td>${l}</td><td class="${c2}">${v}</td></tr>`).join('')}</table></div>

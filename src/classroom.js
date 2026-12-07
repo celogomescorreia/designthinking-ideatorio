@@ -1,12 +1,12 @@
 // ClassRoom: um Durable Object por turma. Guarda a configuração do professor, o resumo das equipes
 // (para o painel do professor e o ranking) e as ideias de cada equipe (para medir originalidade).
 import { DurableObject } from 'cloudflare:workers';
-import { BRIEFINGS } from '../public/js/shared.js';
+import { BRIEFINGS, ORDER, posOf } from '../public/js/shared.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
-const DEFAULT_CONFIG = { briefingId: 'random', timeScale: 1, oracle: true, originality: 'padrao' };
+const DEFAULT_CONFIG = { briefingId: 'random', timeScale: 1, oracle: true, originality: 'padrao', mode: 'livre', unlocked: 0, paused: false, pausedAt: 0, announce: null, timer: null };
 
 export class ClassRoom extends DurableObject {
   constructor(ctx, env) {
@@ -91,6 +91,15 @@ export class ClassRoom extends DurableObject {
     return { t: 'class', code: this.d.code, config: this.d.config, teams, briefings: BRIEFINGS, now: Date.now() };
   }
 
+  async refreshTeams(shift = 0) {
+    await Promise.all(Object.keys(this.d.teams).map(async (code) => {
+      try {
+        const stub = this.env.TEAM.get(this.env.TEAM.idFromName(`${this.d.code}:${code}`));
+        await stub.fetch('https://team-internal/refresh', { method: 'POST', body: JSON.stringify({ cfg: this.d.config, shift }) });
+      } catch { /* segue com os outros grupos */ }
+    }));
+  }
+
   broadcast() {
     const msg = JSON.stringify(this.snapshot());
     for (const ws of this.ctx.getWebSockets('teacher')) {
@@ -112,6 +121,27 @@ export class ClassRoom extends DurableObject {
       if (ts >= 0.1 && ts <= 3) this.d.config.timeScale = ts;
       await this.save();
       this.broadcast();
+    }
+    if (m.t === 'sync') {
+      // Modo de aula: livre (cada grupo no seu ritmo) ou sincronizado (o professor libera as salas).
+      const c = this.d.config, now = Date.now(); let shift = 0;
+      const maxPos = ORDER.length + 1;
+      if (['livre', 'sincrono'].includes(m.mode) && m.mode !== c.mode) {
+        c.mode = m.mode;
+        if (m.mode === 'sincrono') c.unlocked = Math.max(c.unlocked || 0, ...Object.values(this.d.teams).map((t) => posOf(t.room)));
+      }
+      if (m.unlock === 'next') c.unlocked = Math.min(maxPos, (c.unlocked || 0) + 1);
+      if (m.unlock === 'prev') c.unlocked = Math.max(0, (c.unlocked || 0) - 1);
+      if (typeof m.paused === 'boolean' && m.paused !== !!c.paused) {
+        if (m.paused) { c.paused = true; c.pausedAt = now; }
+        else { shift = Math.max(0, now - (c.pausedAt || now)); c.paused = false; c.pausedAt = 0; if (c.timer) c.timer.end += shift; }
+      }
+      if (typeof m.announce === 'string') { const t = m.announce.replace(/\s+/g, ' ').trim().slice(0, 200); c.announce = t ? { text: t, ts: now } : null; }
+      if (m.timer === null) c.timer = null;
+      else if (m.timer && Number(m.timer.minutes) > 0) { const min = Math.min(180, Number(m.timer.minutes)); c.timer = { end: now + min * 60000, total: min * 60, label: String(m.timer.label || '').slice(0, 40) }; }
+      await this.save();
+      this.broadcast();
+      await this.refreshTeams(shift);
     }
     if (m.t === 'recalcOrig') {
       // Recalcula, com o nível atual da turma, a originalidade das salas que os grupos já pontuaram.

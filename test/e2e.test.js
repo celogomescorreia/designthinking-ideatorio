@@ -14,7 +14,7 @@ function client(url) {
   const c = { ws, s: null, last: null, errors: [], cls: null };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.t === 'state') c.s = m.s;
+    if (m.t === 'state') { c.s = m.s; c.sync = m.sync; }
     if (m.t === 'error' || m.t === 'fatal') c.errors.push(m.error);
     if (m.t === 'class') c.cls = m;
   };
@@ -167,11 +167,35 @@ assert.equal(teacher.cls.teams.find((x) => x.name === 'Time B').room, 1, 'outro 
 a1.send({ t: 'start' }); await sleep(200);
 assert.equal(a1.s.room, 7, 'grupo zerado pode jogar de novo');
 
+// modo de aula sincronizado
+teacher.send({ t: 'sync', mode: 'sincrono' }); await sleep(400);
+assert.equal(a1.sync.mode, 'sincrono'); assert.ok(a1.sync.unlocked >= 3, 'nenhum grupo fica preso ao ligar o modo');
+for (let i = 0; i < 12; i++) teacher.send({ t: 'sync', unlock: 'prev' });
+await sleep(500);
+assert.equal(a1.sync.unlocked, 0);
+const c1 = mk('Time C', 'pid-dddddddd', 'Duda'); await sleep(600);
+c1.send({ t: 'start' }); await sleep(300);
+assert.equal(c1.s.phase, 'lobby', 'sala não liberada: grupo espera');
+assert.ok(c1.errors.some((e) => /liberar/.test(e)));
+teacher.send({ t: 'sync', unlock: 'next' }); await sleep(400);
+c1.send({ t: 'start' }); await sleep(300);
+assert.equal(c1.s.room, 7, 'liberada: grupo entra');
+teacher.send({ t: 'sync', paused: true }); await sleep(300);
+assert.equal(c1.sync.paused, true);
+c1.errors.length = 0; c1.send({ t: 'begin' }); await sleep(300);
+assert.ok(c1.errors.some((e) => /pausa/.test(e)), 'ações bloqueadas na pausa');
+teacher.send({ t: 'sync', paused: false, announce: 'Voltamos em 5 minutos' }); await sleep(300);
+assert.equal(c1.sync.paused, false); assert.equal(c1.sync.announce.text, 'Voltamos em 5 minutos');
+teacher.send({ t: 'sync', timer: { minutes: 2 } }); await sleep(300);
+assert.ok(c1.sync.timer.end > Date.now());
+teacher.send({ t: 'sync', mode: 'livre' }); await sleep(300);
+assert.equal(c1.sync.mode, 'livre');
+
 // turma inexistente
 const bad = new WebSocket(`${WS}/ws/team?class=NAOEXISTE&team=x`);
 const code = await new Promise((res) => { bad.onerror = () => res('erro'); bad.onclose = () => res('fechou'); bad.onopen = () => res('abriu'); });
 assert.notEqual(code, 'abriu');
 
 console.log('OK: e2e validado (turma ' + CODE + ')');
-for (const c of [a1, a2b, b1, teacher]) c.ws.close();
+for (const c of [a1, a2b, b1, c1, teacher]) c.ws.close();
 process.exit(0);

@@ -65,6 +65,13 @@ export class TeamRoom extends DurableObject {
 
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.hostname === 'team-internal' && url.pathname === '/refresh' && req.method === 'POST') {
+      const { cfg, shift } = await req.json();
+      this.cfg = { ...cfg, at: Date.now(), exists: true };
+      if (this.s && shift > 0 && this.s.timerEnd > 0) { this.s.timerEnd += shift; await this.persist(); }
+      this.push();
+      return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+    }
     if (url.hostname === 'team-internal' && url.pathname === '/clear-members' && req.method === 'POST') {
       return new Response(JSON.stringify({ ok: await this.clearMembers() }), { headers: { 'content-type': 'application/json' } });
     }
@@ -110,9 +117,14 @@ export class TeamRoom extends DurableObject {
     await this.ctx.storage.put('s', this.s);
   }
 
+  syncInfo() {
+    const c = this.cfg || {};
+    return { mode: c.mode === 'sincrono' ? 'sincrono' : 'livre', unlocked: c.unlocked || 0, paused: !!c.paused, announce: c.announce || null, timer: c.timer || null };
+  }
+
   push(extra = {}) {
     const online = this.online();
-    const msg = JSON.stringify({ t: 'state', s: view(this.s, online, Date.now()), ...extra });
+    const msg = JSON.stringify({ t: 'state', s: view(this.s, online, Date.now()), sync: this.syncInfo(), ...extra });
     for (const ws of this.ctx.getWebSockets()) {
       try { ws.send(msg); } catch { /* ignorar */ }
     }
@@ -159,7 +171,7 @@ export class TeamRoom extends DurableObject {
     const msg = { ...m, others: undefined };
     if (m.t === 'finish') msg.others = await this.fetchOthers(this.s.room);
 
-    const ctx = { now: Date.now(), online: this.online(), scale: cfg.timeScale || 1, oracleOn: cfg.oracle !== false, orig: cfg.originality || 'padrao' };
+    const ctx = { now: Date.now(), online: this.online(), scale: cfg.timeScale || 1, oracleOn: cfg.oracle !== false, orig: cfg.originality || 'padrao', paused: !!cfg.paused, sync: cfg.mode === 'sincrono' ? { unlocked: cfg.unlocked || 0 } : null };
     const res = act(this.s, att.pid, msg, ctx);
     if (!res.ok) {
       ws.send(JSON.stringify({ t: 'error', error: res.error }));

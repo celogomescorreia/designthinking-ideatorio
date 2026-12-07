@@ -190,3 +190,9 @@ pre.prompt { white-space: pre-wrap; font: inherit; font-size: 12.5px; background
   #top .steps { display: none; }
   .slots { grid-template-columns: 1fr; }
 }
+
+.pause-ov { position: fixed; inset: 0; z-index: 50; background: rgba(10,12,35,.92); display: flex; align-items: center; justify-content: center; text-align: center; color: #fff; padding: 24px; }
+.sync-chip { display: inline-block; margin: 6px 0; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.1); font-size: 12px; font-weight: 700; }
+.card.announce { border-left: 6px solid #fcc419; }
+.card.ctimer { border-left: 6px solid #15aabf; font-size: 15px; }
+.card.sync-wait { border-left: 6px solid #fcc419; }

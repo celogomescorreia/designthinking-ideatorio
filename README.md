@@ -86,3 +86,11 @@ Para deploy automático a cada push, use a integração *Workers Builds* da Clou
 - A **chave do professor** é guardada em texto simples e não há limite de requisições: suficiente para uso em aula, não para exposição pública.
 - Se alguém entra no grupo no meio do jogo, os papéis são recalculados.
 - Próximos andares naturais: imersão/mapa da empatia, Project Model Canvas e personas geradas por IA.
+
+## Modo de aula (painel do professor)
+
+- **Livre** (padrão): cada grupo avança no seu ritmo.
+- **Sincronizado**: o professor libera as salas ("Liberar próxima sala"); ao terminar, o grupo espera. Ao ligar o modo, nenhum grupo fica preso (a liberação começa na sala mais avançada).
+- **Pausar turma**: bloqueia as telas e congela os cronômetros das fases (ao retomar, o tempo parado é devolvido).
+- **Recado** para todas as telas e **cronômetro da turma** (informativo).
+- **Zerar grupo** apaga o progresso; **Zerar participantes** remove os integrantes (o progresso fica).

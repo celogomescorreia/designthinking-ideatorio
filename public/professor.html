@@ -56,6 +56,24 @@
         <label style="min-width:150px"><span>Originalidade</span><select id="cOrig"><option value="rigoroso">Rigoroso</option><option value="padrao">Padrão</option><option value="flexivel">Flexível</option></select></label>
         <div class="mut small grow">O briefing vale para novos grupos. Grupos já criados mantêm o seu.</div>
       </div>
+      <div class="card" id="syncPanel" style="margin-bottom:10px">
+        <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
+          <label style="min-width:200px"><span>Modo de aula</span><select id="sMode"><option value="livre">Livre (cada grupo no seu ritmo)</option><option value="sincrono">Sincronizado (eu libero as salas)</option></select></label>
+          <div id="sSyncCtl" class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+            <span id="sUnlocked" class="small"></span>
+            <button class="btn sm" id="sPrev">◀ Voltar</button><button class="btn sm primary" id="sNext">Liberar próxima sala ▶</button>
+          </div>
+          <button class="btn sm" id="sPause">⏸ Pausar turma</button>
+        </div>
+        <div id="sWait" class="small mut" style="margin:8px 0"></div>
+        <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
+          <label class="grow" style="min-width:240px"><span>Recado para todas as telas</span><input id="sMsg" maxlength="200" placeholder="Ex.: Vamos comparar os resultados em 5 minutos"></label>
+          <button class="btn sm primary" id="sSend">📢 Enviar</button><button class="btn sm" id="sClear">Limpar recado</button>
+          <label style="width:90px"><span>Cronômetro (min)</span><input id="sMin" type="number" min="1" max="180" value="5"></label>
+          <button class="btn sm primary" id="sTimer">⏳ Iniciar</button><button class="btn sm" id="sTimerOff">Parar</button>
+        </div>
+        <div class="mut small" style="margin-top:6px">Modo sincronizado: ao terminar uma sala, o grupo espera você liberar a próxima. Pausar congela os tempos das fases e bloqueia as telas dos alunos.</div>
+      </div>
       <div class="card small" id="origInfo" style="margin-bottom:10px"></div>
       <div class="bar"><h2 style="margin:0">Equipes (<span id="tcount">0</span>)</h2><span class="mut small">atualiza em tempo real</span></div>
       <div class="tgrid" id="teams"></div>

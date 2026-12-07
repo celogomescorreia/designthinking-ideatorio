@@ -240,6 +240,10 @@ with sync_playwright() as p:
     prof.wait_for_selector('.team', timeout=8000); settle(0.6)
     prof.click('details[data-team] summary'); settle(0.4)
     prof.screenshot(path=f'{OUT}/16_professor.png')
+    prof.select_option('#sMode', 'sincrono'); settle(0.8)
+    prof.fill('#sMsg', 'Vamos comparar os resultados em 5 minutos'); prof.click('#sSend'); settle(0.5)
+    prof.screenshot(path=f'{OUT}/16b_professor_sync.png')
+    prof.select_option('#sMode', 'livre'); settle(0.5)
     # celular: botão ampliar cena
     mctx = b.new_context(viewport={'width': 390, 'height': 800}); mp = mctx.new_page()
     mp.goto(BASE + '/?class=' + CODE); mp.fill('#jTeam', 'Mobile'); mp.fill('#jName', 'Zé'); mp.click('#joinForm button[type=submit]')
