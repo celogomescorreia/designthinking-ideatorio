@@ -153,7 +153,7 @@ export class TeamRoom extends DurableObject {
     if (m.t === 'hello') {
       const pid = String(m.pid || '').slice(0, 40);
       if (pid.length < 8) return;
-      const r = addMember(this.s, pid, m.name, Date.now());
+      const r = addMember(this.s, pid, m.name, Date.now(), this.online());
       if (!r.ok) { ws.send(JSON.stringify({ t: 'fatal', error: r.error })); return; }
       ws.serializeAttachment({ pid });
       await this.loadConfig(this.s.classCode);

@@ -268,4 +268,15 @@ assert.equal(s3.phase, 'intro');
 assert.equal(act(s3, 'z', { t: 'oracle' }, c3).ok, false);
 
 assert.ok(view(s, online, 1).briefing.id === 'marina');
+// troca de celular: mesmo nome, antigo offline → assume o lugar com as ideias
+{
+  const t = newTeam({ classCode: 'C', code: 'T', name: 'T', briefingId: 'julia' });
+  addMember(t, 'pid-old-aaaa', 'Ana', 1, new Set()); addMember(t, 'pid-bob-bbbb', 'Bob', 1, new Set(['pid-bob-bbbb']));
+  t.ideas.push({ id: 1, room: 1, author: 'pid-old-aaaa', text: 'x' });
+  addMember(t, 'pid-new-cccc', 'ana ', 2, new Set(['pid-bob-bbbb']));
+  assert.equal(t.members.length, 2, 'não duplica o integrante');
+  assert.equal(t.members[0].pid, 'pid-new-cccc'); assert.equal(t.ideas[0].author, 'pid-new-cccc');
+  addMember(t, 'pid-bob-2222', 'Bob', 3, new Set(['pid-bob-bbbb']));
+  assert.equal(t.members.length, 3, 'mesmo nome mas o outro está online: entra como novo');
+}
 console.log('OK: lógica do jogo validada');

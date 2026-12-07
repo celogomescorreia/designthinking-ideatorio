@@ -71,10 +71,18 @@ const freshProto = () => ({
 const personasOf = (s) => PERSONAS[s.briefingId] || [];
 const filledLen = (v, n) => String(v || '').trim().length >= n;
 
-export function addMember(s, pid, name, now) {
+export function addMember(s, pid, name, now, online) {
   name = line(name, 24) || 'Jogador';
   const m = s.members.find((x) => x.pid === pid);
   if (m) { m.name = name; return ok; }
+  // Mesmo nome de alguém que está offline (ex.: trocou de celular): assume o lugar, com ideias e votos.
+  const norm1 = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const twin = s.members.find((x) => norm1(x.name) === norm1(name) && !(online && online.has(x.pid)));
+  if (twin && online) {
+    const old = twin.pid, swapped = JSON.parse(JSON.stringify(s).split(JSON.stringify(old)).join(JSON.stringify(pid)));
+    for (const k of Object.keys(swapped)) s[k] = swapped[k];
+    return ok;
+  }
   if (s.members.length >= MAX_MEMBERS) return err('Este grupo já está cheio (máximo de 8 pessoas).');
   s.members.push({ pid, name, color: MEMBER_COLORS[s.members.length % MEMBER_COLORS.length], joined: now });
   return ok;

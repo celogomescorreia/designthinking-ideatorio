@@ -1,5 +1,8 @@
 # Roteiro do piloto em sala
 
+## Piloto de 10/12: 5 grupos de 5 pessoas
+Os papéis são 4 (Facilitador, Escriba, Provocador, Curador) e rodam a cada sala; com 5 pessoas, uma fica sem papel e vira "observador" naquela sala (o papel dela muda a cada sala). Oriente os grupos a comentarem em voz alta e a ajudarem quem está com o papel.
+
 ## Antes da aula (10 min)
 1. Abra `/professor.html`, digite um **código de turma** (ex.: `DT2026A`) e uma **chave** (só você sabe). Na primeira vez, a turma é criada.
 2. Escolha o **briefing** (ou deixe "Sorteado por grupo"), o **Tempo das fases** e a **sensibilidade de originalidade** (Padrão é um bom começo).
@@ -40,7 +43,7 @@ Dica: se a aula é curta, combine **Curto (50%)** com o modo **Sincronizado** e 
 | Situação | O que fazer |
 |---|---|
 | Aluno fechou a página ou recarregou | Abrir o mesmo link no mesmo aparelho: ele volta ao mesmo lugar do jogo. |
-| Aluno trocou de celular | No aparelho novo ele entra como um integrante novo e o antigo fica offline. Se o grupo encher (máx. 8) ou os papéis ficarem confusos, use **Zerar participantes** e peça para todos entrarem de novo (o progresso fica). |
+| Aluno trocou de celular | Entrar no grupo com o **mesmo nome**: se o aparelho antigo estiver offline, ele assume o lugar (ideias e votos incluídos). Se o antigo ainda aparecer online, ele entra como novo integrante; use **Zerar participantes** se precisar limpar. |
 | Entrou no grupo errado | Hoje não há botão de sair: use **Zerar participantes** no grupo errado e peça para todos entrarem de novo. |
 | Grupo travou ou quer recomeçar | **Zerar grupo** (apaga progresso, mantém os integrantes). |
 | Wi-Fi caiu | A tela mostra "Reconectando…" e volta sozinha; nada se perde. |
