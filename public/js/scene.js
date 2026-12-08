@@ -263,26 +263,35 @@ export function createScene(canvas) {
       c.strokeStyle = '#fff'; c.lineWidth = 2;
       c.beginPath(); c.ellipse(p.x, p.y, 19 * s, 9 * s, 0, 0, 7); c.stroke();
     }
-    // nome + papéis
-    const roles = opts.roles || [];
-    const fs = Math.max(12, 12.5 * k);
-    c.font = `800 ${fs}px system-ui, sans-serif`;
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    const label = m.name;
-    const w = c.measureText(label).width + 14, hh = fs + 6;
-    c.fillStyle = 'rgba(15,18,45,.85)';
-    c.beginPath(); c.roundRect(p.x - w / 2, p.y + 5 * k, w, hh, 7); c.fill();
-    c.fillStyle = '#fff';
-    c.fillText(label, p.x, p.y + 5 * k + hh / 2 + 0.5);
-    if (roles.length) {
-      const rf = Math.max(15, 16 * k), txt = roles.map((r) => ROLE_EMOJI[r]).join(' ');
-      c.font = `${rf}px system-ui, sans-serif`;
-      const rw = c.measureText(txt).width + 12, ry = by - (opts.hat ? 76 : 62) * s;
-      c.fillStyle = 'rgba(15,18,45,.8)';
-      c.beginPath(); c.roundRect(p.x - rw / 2, ry - rf - 2, rw, rf + 6, 8); c.fill();
-      c.fillStyle = '#fff';
-      c.fillText(txt, p.x, ry - rf / 2 + 1);
-    }
+    // nome + papéis (pode ser adiado para ser desenhado por cima da mesa e dos outros personagens)
+    const labelFn = () => {
+      c.save(); c.globalAlpha = online ? 1 : 0.6;
+      const roles = opts.roles || [];
+      const fs = Math.max(12, 12.5 * k);
+      c.font = `800 ${fs}px system-ui, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      const label = m.name;
+      const w = c.measureText(label).width + 14, hh = fs + 6;
+      const rf = Math.max(15, 16 * k);
+      const roleY = by - (opts.hat ? 76 : 62) * s;
+      // personagem atrás da mesa: o nome vai acima da cabeça (acima dos papéis), onde nada o cobre
+      const ny = opts.nameTop ? roleY - (roles.length ? rf + 8 : 0) - hh - 2 : p.y + 5 * k;
+      c.fillStyle = 'rgba(15,18,45,.88)';
+      c.beginPath(); c.roundRect(p.x - w / 2, ny, w, hh, 7); c.fill();
+      c.fillStyle = '#fff'; c.font = `800 ${fs}px system-ui, sans-serif`;
+      c.fillText(label, p.x, ny + hh / 2 + 0.5);
+      if (roles.length) {
+        const txt = roles.map((r) => ROLE_EMOJI[r]).join(' ');
+        c.font = `${rf}px system-ui, sans-serif`;
+        const rw = c.measureText(txt).width + 12;
+        c.fillStyle = 'rgba(15,18,45,.8)';
+        c.beginPath(); c.roundRect(p.x - rw / 2, roleY - rf - 2, rw, rf + 6, 8); c.fill();
+        c.fillStyle = '#fff';
+        c.fillText(txt, p.x, roleY - rf / 2 + 1);
+      }
+      c.restore();
+    };
+    if (opts.labels) opts.labels.push(labelFn); else labelFn();
     c.restore();
   }
 
@@ -379,10 +388,11 @@ export function createScene(canvas) {
     const behind = [], front = [];
     members.forEach((m, i) => { const [x, y] = seat(i); (x > 4.4 || y > 4.4 ? front : behind).push({ m, i, x, y }); });
     const byDepth = (a, b) => a.x + a.y - (b.x + b.y);
+    const labels = [];
     const draw = (e) => {
       const roles = ROLE_ROLES(e.m.pid);
       const hat = room === 3 ? HAT_KEYS[(e.i + S.hatShift) % 6] : null;
-      avatar(e.m, e.x, e.y, t, e.i, { roles, hat });
+      avatar(e.m, e.x, e.y, t, e.i, { roles, hat, labels, nameTop: behind.includes(e) });
     };
     behind.sort(byDepth).forEach(draw);
     // mesa
@@ -399,6 +409,7 @@ export function createScene(canvas) {
     }
     themeProps(room, t);
     front.sort(byDepth).forEach(draw);
+    labels.forEach((fn) => fn());
 
     // flyers
     for (const f of st.flyers) {
