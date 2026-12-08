@@ -643,11 +643,13 @@ function viewProto() {
     <div class="card brief"><b>💡 Ideia a prototipar</b><p>${esc(idea)}</p><p class="mut small">Para: ${esc(S.card.persona || S.briefing.persona)}</p></div>
     ${personasPreview()}
     <div class="card"><h3>🧪 Protótipo ${w ? '' : '<span class="mut small">(o Escriba preenche)</span>'}</h3>
-      <label>Nome do protótipo<input id="pr-name" data-proto="name" ${ro} maxlength="60" value="${esc(p.name)}"></label>
+      <p class="mut small">Pensem no protótipo como uma <b>maquete barata</b> da ideia: algo que dá para mostrar a uma pessoa em 2 minutos, sem programar nem gastar. Ex. (ideia "cardápio fixo com formulário"): um papel A4 com o cardápio e um formulário desenhado à mão.</p>
+      <label>Nome do protótipo<input id="pr-name" data-proto="name" ${ro} maxlength="60" placeholder="Ex.: Cardápio de papel com pedido por formulário" value="${esc(p.name)}"></label>
       <label>Fidelidade<select id="pr-fid" data-proto="fidelity" ${w ? '' : 'disabled'}><option value="">Escolha…</option>${Object.entries(FIDELITIES).map(([k, l]) => `<option value="${k}" ${p.fidelity === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label>Hipótese: "Acreditamos que ___ vai ___ porque ___"<textarea id="pr-hyp" data-proto="hypothesis" ${ro}>${esc(p.hypothesis)}</textarea></label>
-      ${[0, 1, 2].map((i) => `<label>Passo ${i + 1} do protótipo<input id="pr-step${i}" data-step="${i}" ${ro} maxlength="160" value="${esc(p.steps[i])}"></label>`).join('')}
-      <label>Métrica de sucesso<input id="pr-metric" data-proto="metric" ${ro} maxlength="160" placeholder="Como vamos saber que funcionou?" value="${esc(p.metric)}"></label></div>
+      <label>Hipótese: "Acreditamos que ___ vai ___ porque ___"<textarea id="pr-hyp" data-proto="hypothesis" ${ro} placeholder="Ex.: Acreditamos que um cardápio fixo com formulário vai reduzir os pedidos perdidos porque tudo chega organizado em um só lugar.">${esc(p.hypothesis)}</textarea></label>
+      <p class="mut small" style="margin:6px 0 0">Passos = o que a <b>pessoa faz</b>, em ordem, ao usar o protótipo (mín. 3, uma frase cada).</p>
+      ${[0, 1, 2].map((i) => `<label>Passo ${i + 1} do protótipo<input id="pr-step${i}" data-step="${i}" ${ro} maxlength="160" placeholder="${['Ex.: A cliente recebe o cardápio de papel (ou foto) com os preços', 'Ex.: Ela escolhe os itens e preenche o formulário com nome e retirada', 'Ex.: A doceira confere a lista e confirma o pedido por mensagem'][i]}" value="${esc(p.steps[i])}"></label>`).join('')}
+      <label>Métrica de sucesso<input id="pr-metric" data-proto="metric" ${ro} maxlength="160" placeholder="Ex.: 8 de 10 clientes fazem o pedido pelo formulário sem pedir ajuda" value="${esc(p.metric)}"></label></div>
     ${charsCard()}${facilBtn('Ir para a validação ▶', { t: 'toOrganize' }, 'good')}`;
 }
 
