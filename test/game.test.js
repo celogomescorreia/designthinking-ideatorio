@@ -292,4 +292,19 @@ assert.ok(view(s, online, 1).briefing.id === 'marina');
   assert.equal(act(t, 'p1-xxxxxxx', { t: 'finalists', ids }, ctx).ok, true, 'abre a votação com as ideias novas');
   assert.equal(act(t, 'p1-xxxxxxx', { t: 'idea', text: 'depois de abrir' }, ctx).ok, false, 'com a votação aberta, não adiciona');
 }
+// todo briefing tem conteúdo completo em todas as salas
+{
+  const { BRIEFINGS: BR, EMP_QUESTIONS: EQ, QUESTIONS: QS } = await import('../public/js/shared.js');
+  const { EMP } = await import('../src/empatia.js'); const { PERSONAS } = await import('../src/personas.js');
+  const { ORACLE } = await import('../src/oracle.js'); const { optionsFor, responseFor, flawOf } = await import('../src/oraculo-ia.js');
+  for (const b of BR) {
+    for (const q of EQ) assert.equal(EMP[b.id]?.[q.id]?.length, 2, `${b.id}: empatia ${q.id}`);
+    assert.ok((PERSONAS[b.id] || []).length >= 3, `${b.id}: personas`);
+    for (const p of PERSONAS[b.id]) { for (const q of QS) assert.ok(p.q[q.id], `${b.id}/${p.id}: ${q.id}`); for (const k of p.must) assert.ok(p.obj[k], `${b.id}/${p.id}: obj ${k}`); if (p.avoid) assert.ok(p.avoidLine, `${b.id}/${p.id}: avoidLine`); }
+    assert.ok((ORACLE[b.id] || []).length >= 8, `${b.id}: oráculo sala 1`);
+    for (const tier of ['ruim', 'medio', 'bom']) { assert.equal(responseFor(b.id, tier).length, 5); assert.ok(flawOf(b.id, tier, 0), `${b.id}: ${tier}`); }
+    assert.equal(Object.keys(optionsFor(b.id)).length, 5);
+  }
+  assert.ok(BR.length >= 6);
+}
 console.log('OK: lógica do jogo validada');

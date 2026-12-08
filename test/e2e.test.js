@@ -191,6 +191,14 @@ assert.ok(c1.sync.timer.end > Date.now());
 teacher.send({ t: 'sync', mode: 'livre' }); await sleep(300);
 assert.equal(c1.sync.mode, 'livre');
 
+// novos briefings
+for (const id of ['carla', 'diego']) {
+  teacher.send({ t: 'config', config: { briefingId: id, timeScale: 0.2, oracle: true, originality: 'padrao' } }); await sleep(300);
+  const d = mk('Time ' + id, 'pid-' + id + '-zzzz', 'Zed'); await sleep(700);
+  assert.equal(d.s.briefing.id, id); assert.equal(d.s.personas.length, 3); assert.ok(d.s.aiOptions.papel.length === 3);
+  d.ws.close();
+}
+
 // turma inexistente
 const bad = new WebSocket(`${WS}/ws/team?class=NAOEXISTE&team=x`);
 const code = await new Promise((res) => { bad.onerror = () => res('erro'); bad.onclose = () => res('fechou'); bad.onopen = () => res('abriu'); });

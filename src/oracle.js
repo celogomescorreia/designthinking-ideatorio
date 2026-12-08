@@ -44,6 +44,27 @@ export const ORACLE = {
     'Planilha simples com os pedidos da semana, preenchida em 1 minuto após cada conversa.',
     'Cliente fiel vira divulgador e agrupa pedidos da vizinhança.',
   ],
+  carla: [
+    'Criar um aplicativo para ensinar os moradores a reciclar.',
+    'Usar inteligência artificial para identificar o tipo de lixo.',
+    'Montar uma plataforma de gestão de resíduos para condomínios.',
+    'Lixeiras com cores e desenhos grandes, coladas com material que o condomínio já tem.',
+    'Placar mensal entre andares no mural do hall, com o resultado da coleta seletiva.',
+    'Mensagem semanal com foto do certo e do errado no grupo do condomínio.',
+    'Guia ilustrado de separação entregue pelo porteiro aos novos moradores.',
+    'Voluntário por andar que mostra aos vizinhos o que a coleta recusou e o que aceitou.',
+  ],
+  diego: [
+    'Criar um aplicativo de vagas para jovens.',
+    'Usar inteligência artificial para escrever o currículo do Diego.',
+    'Montar uma plataforma de cursos de preparação para entrevistas.',
+    'Modelo de currículo de uma página que valoriza trabalhos informais e voluntariado.',
+    'Roteiro de perguntas de entrevista para ensaiar por áudio com alguém de confiança.',
+    'Grupo de jovens no WhatsApp para trocar vagas e treinar entrevistas.',
+    'Lista de habilidades do dia a dia que viram pontos fortes no currículo.',
+    'Mensagem pronta para pedir indicação a conhecidos que trabalham em empresas da região.',
+  ],
+
 
   // Sala 2: variações genéricas por lente
   scamper: [

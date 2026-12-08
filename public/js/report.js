@@ -77,19 +77,22 @@ export async function buildReportPdf(S) {
   }
 
   // ---------- capa / resumo ----------
-  fill(NAVY); doc.rect(0, 0, PW, 62, 'F');
-  fill(GOLD); doc.rect(0, 62, PW, 1.6, 'F');
+  fill(NAVY); doc.rect(0, 0, PW, 72, 'F');
+  fill(GOLD); doc.rect(0, 72, PW, 1.6, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10); set([255, 212, 59]); doc.text('IDEATÓRIO · LABORATÓRIO DE CRIATIVIDADE', M, 18);
   doc.setFontSize(25); set([255, 255, 255]); doc.text('Relatório final do grupo', M, 32);
-  doc.setFontSize(17); doc.setFont('helvetica', 'normal'); doc.text(clean(S.name), M, 42);
+  doc.setFontSize(17); doc.setFont('helvetica', 'normal'); doc.text(clean(S.name).slice(0, 34), M, 42);
   doc.setFontSize(10); set([200, 205, 235]);
-  doc.text(clean(`Turma ${S.classCode}  ·  ${when}  ·  Integrantes: ${S.members.map((m) => m.name).join(', ')}`).slice(0, 110), M, 52);
+  doc.text(clean(`Turma ${S.classCode}  ·  ${when}`), M, 50);
+  // integrantes abaixo do cartão de pontuação, em largura total, para nunca colidirem com ele
+  doc.setFontSize(10);
+  doc.text(doc.splitTextToSize(clean(`Integrantes: ${S.members.map((m) => m.name).join(', ')}`), CW).slice(0, 2), M, 62);
   // pontuação em destaque
   fill([255, 255, 255]); doc.roundedRect(PW - M - 44, 12, 44, 38, 4, 4, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(9); set(MUT); doc.text('PONTUAÇÃO TOTAL', PW - M - 22, 21, { align: 'center' });
   doc.setFontSize(26); set(NAVY); doc.text(String(S.total), PW - M - 22, 36, { align: 'center' });
   doc.setFontSize(8); set(MUT); doc.text('pontos', PW - M - 22, 43, { align: 'center' });
-  y = 74;
+  y = 84;
 
   callout('Desafio (briefing)', `${S.briefing.titulo}: ${S.briefing.persona}\nDor: ${S.briefing.dor}\nRestrição: ${S.briefing.restricao}`);
 

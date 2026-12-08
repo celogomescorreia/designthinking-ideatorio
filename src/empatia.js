@@ -35,6 +35,22 @@ export const EMP = {
     ideal: [['diz', 'ganho', '"Eu queria algo no celular que mostrasse o pedido e o pagamento de cada cliente num só lugar."'], ['pensa', 'ganho', 'Talvez pense que, com mais organização, teria tempo para produzir novos sabores.']],
     medo: [['sente', 'dor', 'Teme perder a reputação de confiável construída ao longo de anos.'], ['faz', 'ganho', 'Já combina datas fixas de encomenda com os clientes mais antigos, e eles aceitam bem.']],
   },
+  carla: {
+    dia: [['faz', 'dor', 'Carla cuida do condomínio depois do trabalho: atende reclamações, confere a limpeza e vê as lixeiras cheias de sacos misturados.'], ['diz', '', '"Eu sou síndica e ainda tenho emprego. Não dá para vigiar lixeira."']],
+    dificil: [['diz', 'dor', '"A prefeitura devolve o material porque está tudo misturado, e a conta de lixo do condomínio continua igual."'], ['sente', 'dor', 'Ao falar das reuniões de condomínio, suspira: parece cansada e pouco ouvida.']],
+    tentou: [['faz', '', 'Já colou cartazes e mandou aviso no grupo de mensagens, mas depois de duas semanas tudo volta ao normal.'], ['pensa', 'dor', 'Provavelmente pensa que a maioria dos moradores acha que reciclar é problema dos outros.']],
+    sente: [['sente', 'dor', 'Sente frustração e vergonha quando a coleta recusa o lixo na frente dos vizinhos.'], ['pensa', '', 'Deve pensar que ninguém quer se envolver, mas todo mundo reclama do resultado.']],
+    ideal: [['diz', 'ganho', '"Eu queria que separar fosse tão fácil que as crianças fizessem sozinhas."'], ['pensa', 'ganho', 'Talvez pense que, se os próprios moradores vissem o resultado, mudariam o hábito sem precisar de cobrança.']],
+    medo: [['sente', 'dor', 'Teme brigas entre vizinhos e perder o apoio dos moradores se cobrar demais.'], ['faz', 'ganho', 'Já viu um andar organizar sozinho uma caixa de papel e vidro, e o exemplo foi copiado por dois vizinhos.']],
+  },
+  diego: {
+    dia: [['faz', 'dor', 'Diego acorda cedo, ajuda em casa e passa a tarde enviando currículos pelo celular quando o plano de dados permite.'], ['diz', '', '"Eu mando currículo todo dia, mas nunca ligam de volta."']],
+    dificil: [['diz', 'dor', '"Não sei o que colocar no currículo se eu nunca trabalhei."'], ['sente', 'dor', 'Ao falar das entrevistas que não saiu, abaixa a voz: parece inseguro e desanimado.']],
+    tentou: [['faz', '', 'Já copiou um modelo de currículo da internet, mas ficou igual ao de todo mundo e sem resposta.'], ['pensa', 'dor', 'Provavelmente pensa que as vagas boas ficam com quem tem contato ou estudou em escola cara.']],
+    sente: [['sente', 'dor', 'Sente vergonha de pedir ajuda e medo de decepcionar a família que conta com ele.'], ['pensa', '', 'Deve pensar que empresas só valorizam quem já tem experiência.']],
+    ideal: [['diz', 'ganho', '"Se alguém me mostrasse como contar o que eu já sei fazer, eu me sentiria mais seguro."'], ['pensa', 'ganho', 'Talvez pense que treinar a entrevista com alguém antes faria muita diferença.']],
+    medo: [['sente', 'dor', 'Teme ficar muito tempo parado e depender da família por mais um ano.'], ['faz', 'ganho', 'Já ajudou vizinhos com o celular e com trabalhos informais, e sabe explicar coisas com paciência.']],
+  },
 };
 
 export function notesFor(briefingId, q) {

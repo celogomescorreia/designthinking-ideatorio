@@ -178,4 +178,20 @@ export const BRIEFINGS = [
     dor: 'Perde pedidos no meio de dezenas de conversas e esquece quem já pagou.',
     restricao: 'Gratuito e usável por uma pessoa só, no celular.',
   },
+  {
+    id: 'carla',
+    titulo: 'Lixo misturado no condomínio',
+    persona: 'Carla, 52 anos, síndica de um condomínio de 120 apartamentos',
+    contexto: 'A prefeitura recolhe material reciclável, mas os moradores misturam tudo nas mesmas lixeiras.',
+    dor: 'A coleta seletiva recusa o lixo misturado e Carla não sabe como mudar o hábito de dezenas de famílias.',
+    restricao: 'Sem taxa extra para os moradores e sem obras no condomínio.',
+  },
+  {
+    id: 'diego',
+    titulo: 'Primeiro emprego sem experiência',
+    persona: 'Diego, 20 anos, jovem de bairro periférico procurando o primeiro emprego',
+    contexto: 'Ensino médio completo, nenhuma experiência registrada e celular pré-pago com internet limitada.',
+    dor: 'Envia currículos e não recebe resposta: não sabe o que escrever sem experiência nem como se preparar para uma entrevista.',
+    restricao: 'Gratuito e que funcione no celular, com pouca internet.',
+  },
 ];
