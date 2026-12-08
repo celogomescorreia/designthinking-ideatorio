@@ -13,6 +13,17 @@
     .code { font-size: 40px; font-weight: 900; letter-spacing: 3px; color: var(--acc); }
     .cfg { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
     .cfg label { margin: 0; min-width: 180px; }
+    .sync .srow { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+    .sync .sgroup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 44px; }
+    .sync label { margin: 0; }
+    .sync label span { display: block; margin-bottom: 4px; }
+    .sync .f-mode { flex: 0 1 300px; } .sync .f-msg { flex: 1 1 320px; } .sync .f-min { flex: 0 0 190px; }
+    .sync input, .sync select { height: 44px; box-sizing: border-box; }
+    .sync .btn { height: 44px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+    .sync .sinfo { font-size: 13px; margin-right: 4px; }
+    .sync .sp-right { margin-left: auto; }
+    .sync .sgrow { flex: 1 1 220px; align-self: center; }
+    .sync .sdiv { border: 0; border-top: 1px solid var(--line); margin: 6px 0 14px; }
     .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
     .team { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
     .team h3 { display: flex; justify-content: space-between; gap: 8px; }
@@ -57,23 +68,28 @@
         <label style="min-width:150px"><span>Originalidade</span><select id="cOrig"><option value="rigoroso">Rigoroso</option><option value="padrao">Padrão</option><option value="flexivel">Flexível</option></select></label>
         <div class="mut small grow">O briefing vale para novos grupos. Grupos já criados mantêm o seu.</div>
       </div>
-      <div class="card" id="syncPanel" style="margin-bottom:10px">
-        <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
-          <label style="min-width:200px"><span>Modo de aula</span><select id="sMode"><option value="livre">Livre (cada grupo no seu ritmo)</option><option value="sincrono">Sincronizado (eu libero as salas)</option></select></label>
-          <div id="sSyncCtl" class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
-            <span id="sUnlocked" class="small"></span>
-            <button class="btn sm" id="sPrev">◀ Voltar</button><button class="btn sm primary" id="sNext">Liberar próxima sala ▶</button>
+      <div class="card sync" id="syncPanel" style="margin-bottom:10px">
+        <h3 style="margin:0 0 10px">🎓 Condução da aula</h3>
+        <div class="srow">
+          <label class="f-mode"><span>Modo de aula</span><select id="sMode"><option value="livre">Livre (cada grupo no seu ritmo)</option><option value="sincrono">Sincronizado (eu libero as salas)</option></select></label>
+          <div id="sSyncCtl" class="sgroup">
+            <span id="sUnlocked" class="sinfo"></span>
+            <button class="btn" id="sPrev">◀ Voltar</button><button class="btn primary" id="sNext">Liberar próxima sala ▶</button>
           </div>
-          <button class="btn sm" id="sPause">⏸ Pausar turma</button>
+          <button class="btn sp-right" id="sPause">⏸ Pausar turma</button>
         </div>
-        <div id="sWait" class="small mut" style="margin:8px 0"></div>
-        <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
-          <label class="grow" style="min-width:240px"><span>Recado para todas as telas</span><input id="sMsg" maxlength="200" placeholder="Ex.: Vamos comparar os resultados em 5 minutos"></label>
-          <button class="btn sm primary" id="sSend">📢 Enviar</button><button class="btn sm" id="sClear">Limpar recado</button>
-          <label style="width:90px"><span>Cronômetro (min)</span><input id="sMin" type="number" min="1" max="180" value="5"></label>
-          <button class="btn sm primary" id="sTimer">⏳ Iniciar</button><button class="btn sm" id="sTimerOff">Parar</button>
+        <div id="sWait" class="small mut"></div>
+        <hr class="sdiv">
+        <div class="srow">
+          <label class="f-msg"><span>Recado para todas as telas</span><input id="sMsg" maxlength="200" placeholder="Ex.: Vamos comparar os resultados em 5 minutos"></label>
+          <button class="btn primary" id="sSend">📢 Enviar recado</button><button class="btn" id="sClear">Limpar recado</button>
         </div>
-        <div class="mut small" style="margin-top:6px">Modo sincronizado: ao terminar uma sala, o grupo espera você liberar a próxima. Pausar congela os tempos das fases e bloqueia as telas dos alunos.</div>
+        <div class="srow">
+          <label class="f-min"><span>Cronômetro da turma (min)</span><input id="sMin" type="number" min="1" max="180" value="5"></label>
+          <button class="btn primary" id="sTimer">⏳ Iniciar</button><button class="btn" id="sTimerOff">Parar</button>
+          <span class="mut small sgrow">O cronômetro aparece na tela de todos os alunos; é só um lembrete e não encerra as fases.</span>
+        </div>
+        <div class="mut small" style="margin-top:8px">Modo sincronizado: ao terminar uma sala, o grupo espera você liberar a próxima. Pausar congela os tempos das fases e bloqueia as telas dos alunos.</div>
       </div>
       <div class="card small" id="origInfo" style="margin-bottom:10px"></div>
       <div class="bar"><h2 style="margin:0">Equipes (<span id="tcount">0</span>)</h2><span class="mut small">atualiza em tempo real</span></div>

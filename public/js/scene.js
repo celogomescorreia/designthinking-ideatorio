@@ -24,11 +24,21 @@ export function createScene(canvas) {
     if (fill) { c.fillStyle = fill; c.fill(); }
     if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
   }
-  // caixa: base em (x,y,z), largura w (eixo x), profundidade d (eixo y), altura h (px)
+  // polígono com degradê linear entre dois pontos da tela
+  function gpoly(pts, c1, c2, a, b, outline) {
+    const g = c.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, c1); g.addColorStop(1, c2);
+    poly(pts, g, outline);
+  }
+  // caixa: base em (x,y,z), largura w (eixo x), profundidade d (eixo y), altura h (px), com luz vinda de cima à esquerda
   function box(x, y, z, w, d, h, col, outline) {
-    poly([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], mix(col, '#ffffff', 0.18), outline);
-    poly([P(x, y + d, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x, y + d, z)], shade(col, 0.82), outline);
-    poly([P(x + w, y, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x + w, y, z)], shade(col, 0.62), outline);
+    const T = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)];
+    gpoly(T, mix(col, '#ffffff', 0.30), mix(col, '#ffffff', 0.10), T[0], T[2], outline);
+    const Lf = [P(x, y + d, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x, y + d, z)];
+    gpoly(Lf, shade(col, 0.9), shade(col, 0.72), Lf[0], Lf[3], outline);
+    const Rt = [P(x + w, y, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x + w, y, z)];
+    gpoly(Rt, shade(col, 0.7), shade(col, 0.5), Rt[0], Rt[3], outline);
+    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = Math.max(1, k);
+    c.beginPath(); c.moveTo(T[3].x, T[3].y); c.lineTo(T[0].x, T[0].y); c.lineTo(T[1].x, T[1].y); c.stroke();
   }
   // texto sobre um plano: axis 'x' (parede/face voltada a +y) ou 'y' (face voltada a +x)
   function planeText(text, x, y, z, axis, size, color, align = 'center', weight = '800') {
@@ -173,7 +183,7 @@ export function createScene(canvas) {
   function hashStr(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function look(m) {
     const h = hashStr(m.pid + m.name);
-    return { skin: SKINS[h % 6], hairC: HAIRC[(h >> 3) % 7], hair: (h >> 6) % 5, glasses: (h >> 9) % 4 === 0, cheeks: (h >> 11) % 2 === 0, mouth: (h >> 12) % 3 };
+    return { hairIdx: (h >> 14) % 8, stripe: (h >> 17) % 3 === 0, skin: SKINS[h % 6], hairC: HAIRC[(h >> 3) % 7], hair: (h >> 6) % 5, glasses: (h >> 9) % 4 === 0, cheeks: (h >> 11) % 2 === 0, mouth: (h >> 12) % 3 };
   }
   function avatar(m, x, y, t, i, opts = {}) {
     const L = look(m);
@@ -187,11 +197,19 @@ export function createScene(canvas) {
     c.globalAlpha = online ? 1 : 0.45;
     shadowEllipse(p, 15 * (opts.scale || 1), 7 * (opts.scale || 1));
     const by = p.y - bob;
-    // corpo
-    c.fillStyle = m.color;
-    c.beginPath(); c.roundRect(p.x - 11 * s, by - 32 * s, 22 * s, 30 * s, 9 * s); c.fill();
-    c.fillStyle = 'rgba(0,0,0,.16)';
-    c.beginPath(); c.roundRect(p.x + 1 * s, by - 32 * s, 10 * s, 30 * s, 6 * s); c.fill();
+    // pernas e sapatos
+    const pants = ['#2f3550', '#3d405b', '#4a4e69', '#5c4b3a'][look(m).hairIdx % 4];
+    c.fillStyle = pants; c.beginPath(); c.roundRect(p.x - 9 * s, by - 16 * s, 8 * s, 15 * s, 3 * s); c.roundRect(p.x + 1 * s, by - 16 * s, 8 * s, 15 * s, 3 * s); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.roundRect(p.x + 1 * s, by - 16 * s, 8 * s, 15 * s, 3 * s); c.fill();
+    c.fillStyle = '#f1f3f5'; c.beginPath(); c.ellipse(p.x - 5 * s, by - 1 * s, 6.5 * s, 3 * s, 0, 0, 7); c.ellipse(p.x + 5 * s, by - 1 * s, 6.5 * s, 3 * s, 0, 0, 7); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.15)'; c.beginPath(); c.ellipse(p.x + 5 * s, by - 1 * s, 6.5 * s, 3 * s, 0, 0, 7); c.fill();
+    // corpo (camiseta com degradê, gola e detalhe)
+    { const g = c.createLinearGradient(p.x - 11 * s, 0, p.x + 11 * s, 0); g.addColorStop(0, mix(m.color, '#ffffff', 0.22)); g.addColorStop(0.55, m.color); g.addColorStop(1, mix(m.color, '#000000', 0.3));
+      c.fillStyle = g; c.beginPath(); c.roundRect(p.x - 11 * s, by - 34 * s, 22 * s, 21 * s, 8 * s); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.6 * s; c.beginPath(); c.moveTo(p.x - 4 * s, by - 34 * s); c.lineTo(p.x, by - 29 * s); c.lineTo(p.x + 4 * s, by - 34 * s); c.stroke();
+      if (look(m).stripe) { c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2 * s; for (const yy of [-24, -19]) { c.beginPath(); c.moveTo(p.x - 10 * s, by + yy * s); c.lineTo(p.x + 10 * s, by + yy * s); c.stroke(); } } }
+    // pescoço
+    c.fillStyle = mix(look(m).skin, '#000000', 0.12); c.fillRect(p.x - 3.5 * s, by - 37 * s, 7 * s, 5 * s);
     // braços (um acena quando a pessoa age)
     const wave = pulse > 0 ? Math.sin(t * 22) * 0.5 : 0;
     c.strokeStyle = m.color; c.lineWidth = 5 * s; c.lineCap = 'round';
@@ -203,7 +221,10 @@ export function createScene(canvas) {
     // cabeça
     const hy = by - 42 * s;
     c.fillStyle = L.skin;
+    c.fillStyle = mix(L.skin, '#000000', 0.1); c.beginPath(); c.arc(p.x - 11 * s, hy + 1 * s, 2.6 * s, 0, 7); c.arc(p.x + 11 * s, hy + 1 * s, 2.6 * s, 0, 7); c.fill();
+    c.fillStyle = L.skin;
     c.beginPath(); c.arc(p.x, hy, 11 * s, 0, Math.PI * 2); c.fill();
+    { const g = c.createRadialGradient(p.x - 4 * s, hy - 4 * s, 1, p.x, hy, 12 * s); g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(0,0,0,.14)'); c.fillStyle = g; c.beginPath(); c.arc(p.x, hy, 11 * s, 0, Math.PI * 2); c.fill(); }
     // cabelo
     c.fillStyle = L.hairC;
     if (L.hair === 0) { c.beginPath(); c.arc(p.x, hy - 2 * s, 11.5 * s, Math.PI, 0); c.fill(); }
@@ -211,10 +232,18 @@ export function createScene(canvas) {
     else if (L.hair === 2) { c.beginPath(); c.arc(p.x, hy - 3 * s, 11 * s, Math.PI * 1.05, Math.PI * 1.95); c.fill(); c.beginPath(); c.arc(p.x, hy - 15 * s, 5 * s, 0, 7); c.fill(); }
     else if (L.hair === 3) { for (const dx of [-8, -3, 3, 8]) { c.beginPath(); c.arc(p.x + dx * s, hy - 9 * s, 5 * s, 0, 7); c.fill(); } }
     else { c.beginPath(); c.arc(p.x, hy - 3 * s, 11.2 * s, Math.PI * 1.1, Math.PI * 1.9); c.lineTo(p.x + 5 * s, hy - 5 * s); c.lineTo(p.x - 11 * s, hy - 2 * s); c.fill(); }
+    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 1.6 * s; c.beginPath(); c.arc(p.x - 1 * s, hy - 3 * s, 8.5 * s, Math.PI * 1.15, Math.PI * 1.55); c.stroke();
     // olhos (piscam; olham para a mesa)
     const look2 = (x < 3.5 ? 1 : -1) * 0.8 * s, blink = Math.sin(t * 1.3 + i * 2.1) > 0.985 ? 0.15 : 1;
     c.fillStyle = '#2b2d42';
-    for (const dx of [-4, 4]) { c.beginPath(); c.ellipse(p.x + dx * s + look2, hy - 1 * s, 1.6 * s, 1.7 * s * blink, 0, 0, 7); c.fill(); }
+    c.fillStyle = '#fff'; for (const dx of [-4, 4]) { c.beginPath(); c.ellipse(p.x + dx * s, hy - 1 * s, 3 * s, 2.7 * s * blink, 0, 0, 7); c.fill(); }
+    c.fillStyle = '#2b2d42';
+    for (const dx of [-4, 4]) { c.beginPath(); c.ellipse(p.x + dx * s + look2, hy - 1 * s, 1.7 * s, 1.8 * s * blink, 0, 0, 7); c.fill(); }
+    c.fillStyle = '#fff'; for (const dx of [-4, 4]) { c.beginPath(); c.arc(p.x + dx * s + look2 + 0.6 * s, hy - 1.7 * s, 0.6 * s, 0, 7); c.fill(); }
+    c.strokeStyle = L.hairC; c.lineWidth = 1.3 * s; c.lineCap = 'round';
+    for (const dx of [-4, 4]) { c.beginPath(); c.moveTo(p.x + (dx - 2.5) * s, hy - 5 * s - (dx > 0 ? 0.4 : 0) * s); c.lineTo(p.x + (dx + 2.5) * s, hy - 5.4 * s + (dx > 0 ? 0 : 0.4) * s); c.stroke(); }
+    c.strokeStyle = mix(L.skin, '#000000', 0.22); c.lineWidth = 1 * s; c.beginPath(); c.moveTo(p.x + 0.5 * s, hy); c.lineTo(p.x - 0.8 * s, hy + 2.6 * s); c.lineTo(p.x + 1.2 * s, hy + 2.8 * s); c.stroke();
+    c.fillStyle = '#2b2d42';
     if (L.cheeks) { c.fillStyle = 'rgba(250,82,82,.28)'; for (const dx of [-7, 7]) { c.beginPath(); c.arc(p.x + dx * s, hy + 3 * s, 2.4 * s, 0, 7); c.fill(); } }
     if (L.glasses) { c.strokeStyle = '#212529'; c.lineWidth = 1.2 * s; for (const dx of [-4, 4]) { c.beginPath(); c.arc(p.x + dx * s + look2, hy - 1 * s, 3.4 * s, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(p.x - 0.8 * s, hy - 1 * s); c.lineTo(p.x + 0.8 * s, hy - 1 * s); c.stroke(); }
     c.strokeStyle = '#2b2d42'; c.lineWidth = 1.2 * s; c.beginPath();
@@ -275,6 +304,15 @@ export function createScene(canvas) {
     // paredes
     poly([P(0, 0, Hh), P(N, 0, Hh), P(N, 0, 0), P(0, 0, 0)], mix(col, '#1b1f4a', 0.62));
     poly([P(0, 0, Hh), P(0, N, Hh), P(0, N, 0), P(0, 0, 0)], mix(col, '#1b1f4a', 0.74));
+    // lambri (faixa inferior) e filetes de painel nas paredes
+    poly([P(0, 0, 38), P(N, 0, 38), P(N, 0, 6), P(0, 0, 6)], 'rgba(0,0,0,.16)');
+    poly([P(0, 0, 38), P(0, N, 38), P(0, N, 6), P(0, 0, 6)], 'rgba(0,0,0,.14)');
+    poly([P(0, 0, 40), P(N, 0, 40), P(N, 0, 38), P(0, 0, 38)], 'rgba(255,255,255,.22)');
+    poly([P(0, 0, 40), P(0, N, 40), P(0, N, 38), P(0, 0, 38)], 'rgba(255,255,255,.16)');
+    for (let n = 1; n < N; n++) {
+      poly([P(n, 0, 38), P(n + 0.04, 0, 38), P(n + 0.04, 0, 6), P(n, 0, 6)], 'rgba(0,0,0,.12)');
+      poly([P(0, n, 38), P(0, n + 0.04, 38), P(0, n + 0.04, 6), P(0, n, 6)], 'rgba(0,0,0,.1)');
+    }
     // sanca de luz no topo das paredes
     poly([P(0, 0, Hh), P(N, 0, Hh), P(N, 0, Hh - 5), P(0, 0, Hh - 5)], 'rgba(255,255,255,.16)');
     poly([P(0, 0, Hh), P(0, N, Hh), P(0, N, Hh - 5), P(0, 0, Hh - 5)], 'rgba(255,255,255,.11)');
@@ -287,7 +325,18 @@ export function createScene(canvas) {
       c.beginPath(); [P(0, 0, Hh), P(0, N, Hh), P(0, N, 0), P(0, 0, 0)].forEach((q, n) => n ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.fill(); }
     // piso
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], mix(col, '#fff7e8', (i + j) % 2 ? 0.82 : 0.72));
+      const lit = 0.1 - (i + j) * 0.013; // luz mais forte perto da parede de fundo
+      poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], mix(col, '#fff7e8', Math.min(0.92, ((i + j) % 2 ? 0.8 : 0.7) + lit)), 'rgba(0,0,0,.07)', 1);
+      // veios sutis (madeira) em cada ladrilho
+      c.strokeStyle = 'rgba(0,0,0,.045)'; c.lineWidth = 1;
+      for (let g = 1; g <= 2; g++) { const a = P(i + 0.1, j + g / 3), b = P(i + 0.9, j + g / 3 + (((i * 7 + j * 3) % 5) - 2) * 0.02); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
+    }
+    // reflexo suave de luz no piso
+    { c.save(); c.globalAlpha = 0.09; c.fillStyle = '#fff'; c.beginPath(); [P(0.5, 0.5), P(3.2, 0.5), P(6.5, 3.8), P(6.5, 5.2)].forEach((q, n) => n ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.closePath(); c.fill(); c.restore(); }
+    // sombra de contato (oclusão) no encontro das paredes com o piso
+    for (let n = 0; n < 4; n++) {
+      poly([P(0, 0, 0), P(N, 0, 0), P(N, 0.14 + n * 0.1, 0), P(0, 0.14 + n * 0.1, 0)], `rgba(0,0,0,${0.09 - n * 0.02})`);
+      poly([P(0, 0, 0), P(0, N, 0), P(0.14 + n * 0.1, N, 0), P(0.14 + n * 0.1, 0, 0)], `rgba(0,0,0,${0.09 - n * 0.02})`);
     }
     poly([P(1.5, 1.5), P(5.5, 1.5), P(5.5, 5.5), P(1.5, 5.5)], mix(col, '#10122b', 0.3, 0.5), 'rgba(255,255,255,.28)', 2);
     poly([P(1.85, 1.85), P(5.15, 1.85), P(5.15, 5.15), P(1.85, 5.15)], null, 'rgba(255,255,255,.18)', 1.5);
@@ -321,6 +370,7 @@ export function createScene(canvas) {
 
     roomProps(room, t, col);
     hourglass(6.35, 0.75);
+    if (room !== 3) lamp(0.55, 5.7, t);
     plant(0.55, 0.55, t);
 
     // mesa + avatares (ordem de profundidade)
@@ -337,7 +387,10 @@ export function createScene(canvas) {
     behind.sort(byDepth).forEach(draw);
     // mesa
     shadowEllipse(P(3.5, 3.5, 0), 62, 30, 0.2);
+    for (let n = 3; n >= 0; n--) shadowEllipse(P(3.55, 3.6, 0), (64 + n * 7) * 1, (31 + n * 3.5) * 1, 0.07);
     box(2.7, 2.7, 0, 1.6, 1.6, 26, '#c58b4e', 'rgba(0,0,0,.25)');
+    c.strokeStyle = 'rgba(90,50,20,.22)'; c.lineWidth = Math.max(1, k * 0.9);
+    for (let g = 1; g < 6; g++) { const a = P(2.7 + g * 0.27, 2.72, 26), b = P(2.7 + g * 0.27 + (g % 2 ? 0.05 : -0.05), 4.28, 26); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
     const tops = Math.min(6, ideasHere.length);
     for (let n = 0; n < tops; n++) {
       const m = S.members.find((x) => x.pid === ideasHere[n].author);
@@ -375,6 +428,19 @@ export function createScene(canvas) {
     drawFx();
   }
 
+  function lamp(x, y, t) {
+    const p = P(x, y, 0), top = P(x, y, 70);
+    shadowEllipse(p, 14, 6, 0.28);
+    c.strokeStyle = '#6c757d'; c.lineWidth = 3 * k; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(top.x, top.y); c.stroke();
+    c.fillStyle = '#495057'; c.beginPath(); c.ellipse(p.x, p.y, 9 * k, 4 * k, 0, 0, 7); c.fill();
+    const f = 1 + 0.04 * Math.sin(t * 3);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(top.x, top.y + 6 * k, 2, top.x, top.y + 6 * k, 60 * k * f);
+    g.addColorStop(0, 'rgba(255,214,120,.5)'); g.addColorStop(1, 'rgba(255,214,120,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(top.x, top.y + 6 * k, 60 * k * f, 0, 7); c.fill(); c.restore();
+    c.fillStyle = '#ffe9a8'; c.beginPath(); c.moveTo(top.x - 10 * k, top.y + 6 * k); c.lineTo(top.x + 10 * k, top.y + 6 * k); c.lineTo(top.x + 6 * k, top.y - 8 * k); c.lineTo(top.x - 6 * k, top.y - 8 * k); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1; c.stroke();
+  }
   function plant(x, y, t) {
     const p = P(x, y, 0);
     shadowEllipse(p, 14, 6, 0.22);
