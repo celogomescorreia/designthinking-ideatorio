@@ -94,3 +94,7 @@ Para deploy automático a cada push, use a integração *Workers Builds* da Clou
 - **Pausar turma**: bloqueia as telas e congela os cronômetros das fases (ao retomar, o tempo parado é devolvido).
 - **Recado** para todas as telas e **cronômetro da turma** (informativo).
 - **Zerar grupo** apaga o progresso; **Zerar participantes** remove os integrantes (o progresso fica).
+
+## Relatório final em PDF
+
+No Cofre, o botão **Baixar relatório em PDF** só libera depois que o grupo escreve como foi a experiência (mínimo de 10 letras). O PDF é gerado no navegador com jsPDF (`public/vendor/jspdf.umd.min.js`, carregado só ao clicar) e traz pontuação, ideias, Mapa da Empatia, protótipo, plano do projeto e a avaliação do grupo.

@@ -759,6 +759,14 @@ async function viewFinalData() {
     const el = $('#rank'); if (el) el.innerHTML = r.teams.map((t, i) => `<tr><td>${i + 1}º</td><td>${esc(t.name)}${t.code === S.code ? ' ← vocês' : ''}</td><td>${t.total} pts</td></tr>`).join('');
   } catch { /* ignorar */ }
 }
+const FB_MIN = 10;
+const fbReady = () => String(S.feedback?.text || '').trim().length >= FB_MIN;
+function reportCard() {
+  const ok = fbReady();
+  return `<div class="card"><h3>📄 Relatório final em PDF</h3>
+    <p class="mut small">${ok ? 'Tudo certo! O relatório reúne pontuação, ideias, protótipo, plano do projeto e a avaliação do grupo.' : `Para liberar o relatório, escrevam acima como foi a experiência (mínimo de ${FB_MIN} letras) no campo "O que foi confuso ou o que podemos melhorar?".`}</p>
+    <button class="btn primary big" id="pdfBtn" data-act="pdf" ${ok ? '' : 'disabled'}>${ok ? '⬇ Baixar relatório em PDF' : '🔒 Baixar relatório em PDF'}</button></div>`;
+}
 function viewFinal() {
   setTimeout(viewFinalData, 50);
   const c = S.card;
@@ -770,16 +778,7 @@ function viewFinal() {
     <div class="card"><h3>💬 Como foi a experiência?</h3>
       <div class="rating">${[1, 2, 3, 4, 5].map((n) => `<button class="btn sm ${(S.feedback?.rating || 0) === n ? 'primary' : ''}" data-send='{"t":"feedback","rating":${n}}'>${['😕', '😐', '🙂', '😄', '🤩'][n - 1]}</button>`).join('')}</div>
       <label>O que foi confuso ou o que podemos melhorar?<textarea id="fb-text" data-fb maxlength="500">${esc(S.feedback?.text || '')}</textarea></label></div>
-    <div class="row"><button class="btn primary grow" data-act="copy-report">📋 Copiar relatório</button></div>`;
-}
-
-function reportText() {
-  const b = S.briefing, c = S.card;
-  const L = [`# Relatório do grupo ${S.name} (turma ${S.classCode})`, '', `**Briefing:** ${b.titulo}: ${b.persona}`, `**Dor:** ${b.dor}`, `**Restrição:** ${b.restricao}`, '', `**Pontuação total:** ${S.total}`, ''];
-  ORDER.forEach((r) => { const sc = S.scores[r]; L.push(`- Sala ${posOf(r)} (${ROOMS[r].name}): ${sc ? `${sc.total} pts, ${sc.stars} estrela(s)${sc.passed ? ' [passe]' : ''}` : '-'}`); });
-  L.push('', '## Cartão da ideia', `- Problema: ${c.problem}`, `- Persona: ${c.persona}`, `- Solução: ${c.solution}`, `- Diferencial: ${c.diff}`, `- Primeiro teste: ${c.test}`, `- Justificativa: ${c.why}`, '', ...(S.ai.rounds.length ? ['## Oficina do Oráculo (IA Generativa)', `- Tentativas: ${S.ai.rounds.length}; qualidade do prompt final: ${S.ai.rounds[S.ai.rounds.length - 1].quality}/5`, `- Ideia reescrita: ${S.ai.rewrite}`, `- Onde a IA ajudou e onde errou: ${S.ai.note}`, ''] : []), ...(S.pmc.just ? ['## Projeto (Project Model Canvas)', `- Justificativa: ${S.pmc.just}`, `- Objetivo: ${S.pmc.goal}`, `- Produto: ${S.pmc.product}`, `- Stakeholders: ${S.pmc.stake}`, `- Entregas: ${S.pmc.deliv.filter(Boolean).join('; ')}`, `- Riscos: ${S.pmc.risks.filter((x) => x.r).map((x) => `${x.r} → ${x.a || 'sem resposta'}`).join('; ')}`, `- Marcos: ${S.pmc.time.filter((x) => x.what).map((x) => `${x.what} (${x.when})`).join('; ')}`, `- Custos: ${S.pmc.costItems} (R$ ${S.pmc.costTotal})`, ''] : []), ...(S.emp.asked.length ? ['## Imersão e Mapa da Empatia', `- Necessidade: ${S.emp.need}`, `- Insight: ${S.emp.insight}`, `- Como poderíamos: ${S.emp.hmw}`, ''] : []), '## Protótipo e validação', `- Protótipo: ${S.proto.name} (${FIDELITIES[S.proto.fidelity] || '-'})`, `- Hipótese: ${S.proto.hypothesis}`, `- Características: ${S.chars.map((k) => CHARS[k]).join('; ')}`, `- Versão final: ${S.version}`, `- Decisão: ${S.learn.decision || '-'}. ${S.learn.why}`, `- Aprendemos: ${S.learn.learned}`, `- O que muda: ${S.learn.change}`, '', '## Ideias geradas');
-  [1, 2, 3, 4].forEach((r) => { L.push(`### Sala ${r} · ${ROOMS[r].name}`); roomIdeas(r).forEach((i) => L.push(`- ${i.text} (${nameOf(i.author)}${i.source === 'oracle' ? (i.curated ? ', Oráculo curada' : ', Oráculo') : ''})`)); });
-  return L.join('\n');
+    ${reportCard()}`;
 }
 
 // ---------- eventos ----------
@@ -822,7 +821,14 @@ panel.addEventListener('click', (e) => {
     case 'emp-place': send({ t: 'empPlace', id: b.dataset.id, quad: b.dataset.quad }); break;
     case 'emp-mark': send({ t: 'empMark', id: b.dataset.id, kind: b.dataset.kind }); break;
     case 'ask': send({ t: 'ask', persona: b.dataset.p, q: $(`#q-${b.dataset.p}`).value }); break;
-    case 'copy-report': navigator.clipboard?.writeText(reportText()).then(() => toast('Relatório copiado!')); break;
+    case 'pdf': {
+      if (!fbReady()) { toast('Escrevam antes como foi a experiência para liberar o relatório.', true); break; }
+      b.disabled = true; const old = b.textContent; b.textContent = 'Gerando o PDF…';
+      import('./report.js').then(async (R) => { await R.loadJsPdf(); const { doc, file } = await R.buildReportPdf(S); doc.save(file); toast('Relatório baixado!'); })
+        .catch((err) => toast(err.message || 'Não foi possível gerar o PDF.', true))
+        .finally(() => { b.disabled = false; b.textContent = old; });
+      break;
+    }
   }
 });
 panel.addEventListener('change', (e) => {

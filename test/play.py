@@ -233,6 +233,12 @@ with sync_playwright() as p:
     click_any('Encerrar sala'); settle(0.5); shot('17c_sala8_resultado')
     click_any('Abrir o Cofre'); settle(2.5); shot('14_cofre')
     A.evaluate('document.querySelector("#panel").scrollTop = 0'); settle(0.3); shot('15_cofre_painel')
+    assert A.is_disabled('#pdfBtn'), 'relatório deve estar bloqueado sem a avaliação'
+    A.fill('#fb-text', 'Os exemplos nos campos ajudaram, mas a sala de protótipos ficou confusa no começo.'); settle(1.2)
+    assert not A.is_disabled('#pdfBtn'), 'relatório deve liberar após a avaliação'
+    with A.expect_download(timeout=20000) as dl:
+        A.click('#pdfBtn')
+    dl.value.save_as(f'{OUT}/relatorio.pdf'); settle(0.5)
 
     prof = b.new_context(viewport={'width': 1300, 'height': 900}).new_page()
     prof.on('pageerror', lambda e: errors.append(f'[prof] pageerror: {e}'))
