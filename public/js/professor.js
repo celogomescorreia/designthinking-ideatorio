@@ -130,7 +130,7 @@ function teamCard(t) {
   const prog = ORDER.map((r) => `<i class="${t.scores[r] ? 'done' : t.room === r ? 'now' : ''}" title="${ROOMS[r].name}"></i>`).join('');
   const phase = { lobby: 'no lobby', intro: 'lendo a técnica', diverge: 'gerando ideias', organize: 'organizando', result: 'vendo resultado', final: 'concluiu' }[t.phase] || t.phase;
   const where = ORDER.includes(t.room) ? `Sala ${posOf(t.room)} · ${ROOMS[t.room].name}` : t.room === FINAL_ROOM ? 'Cofre' : 'Lobby';
-  const byRoom = [1, 2, 3, 4].map((r) => {
+  const byRoom = [1, 2, 3, 4, 5].map((r) => {
     const list = t.ideas.filter((i) => i.room === r);
     if (!list.length) return '';
     return `<h4>Sala ${posOf(r)} · ${ROOMS[r].name} (${list.length})</h4><ul>${list.map((i) => `<li class="${i.source === 'oracle' && !i.curated ? 'o' : ''}">${esc(i.text)} <span class="mut">— ${esc(i.author)}${i.source === 'oracle' ? (i.curated ? ' · Oráculo curada' : ' · Oráculo') : ''}${i.tag ? ' · ' + esc(i.tag) : ''}</span>${origCtl(t, i)}</li>`).join('')}</ul>`;

@@ -279,4 +279,17 @@ assert.ok(view(s, online, 1).briefing.id === 'marina');
   addMember(t, 'pid-bob-2222', 'Bob', 3, new Set(['pid-bob-bbbb']));
   assert.equal(t.members.length, 3, 'mesmo nome mas o outro está online: entra como novo');
 }
+// Cocriação sem ideias prévias: ideias de última hora destravam a votação
+{
+  const t = newTeam({ classCode: 'C', code: 'T', name: 'T', briefingId: 'julia' });
+  ['p1', 'p2', 'p3'].forEach((p, i) => addMember(t, p + '-xxxxxxx', 'N' + i, 1, new Set()));
+  t.room = 5; t.phase = 'diverge';
+  const ctx = { now: 5, online: new Set(), scale: 1, oracleOn: true, orig: 'padrao' };
+  assert.equal(act(t, 'p1-xxxxxxx', { t: 'finalists', ids: [] }, ctx).ok, false, 'sem ideias não abre');
+  assert.equal(act(t, 'p1-xxxxxxx', { t: 'idea', text: 'Ideia de última hora A' }, ctx).ok, true);
+  assert.equal(act(t, 'p2-xxxxxxx', { t: 'idea', text: 'Ideia de última hora B' }, ctx).ok, true);
+  const ids = t.ideas.map((i) => i.id);
+  assert.equal(act(t, 'p1-xxxxxxx', { t: 'finalists', ids }, ctx).ok, true, 'abre a votação com as ideias novas');
+  assert.equal(act(t, 'p1-xxxxxxx', { t: 'idea', text: 'depois de abrir' }, ctx).ok, false, 'com a votação aberta, não adiciona');
+}
 console.log('OK: lógica do jogo validada');

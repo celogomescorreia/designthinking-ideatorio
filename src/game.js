@@ -422,10 +422,14 @@ const A = {
   },
 
   idea(s, me, m, ctx) {
-    if (s.phase !== 'diverge' || s.room < 1 || s.room > 4) return err('Agora não dá para adicionar ideias.');
+    // Na Sala de Cocriação, antes de abrir a votação, o grupo pode registrar ideias de última hora
+    // (caso tenha poucas ideias das salas anteriores) para não travar a votação.
+    const late = s.room === 5 && s.phase === 'diverge' && !s.votingOpen;
+    if (!late && (s.phase !== 'diverge' || s.room < 1 || s.room > 4)) return err('Agora não dá para adicionar ideias.');
     const text = line(m.text, 280);
     if (text.length < 3) return err('Escreva um pouco mais.');
-    const idea = { id: s.nextId++, room: s.room, author: me.pid, text, source: 'human', curated: false, tag: '', t: ctx.now };
+    const idea = { id: s.nextId++, room: s.room, author: me.pid, text, source: 'human', curated: false, tag: late ? 'Última hora' : '', t: ctx.now };
+    if (late) { s.ideas.push(idea); return ok; }
     if (s.room === 2) {
       if (!LENSES[m.lens]) return err('Escolha uma lente do SCAMPER.');
       if (!s.picks.includes(+m.parent)) return err('Escolha a ideia que será transformada.');
@@ -570,7 +574,7 @@ const A = {
   finalists(s, me, m, ctx) {
     if (s.room !== 5 || s.phase !== 'diverge') return err('Os finalistas são escolhidos na votação.');
     if (!can(s, me.pid, 'Curador', ctx)) return err('Só o Curador escolhe os finalistas.');
-    const ok_ = (id) => { const i = findIdea(s, id); return i && i.room < 5 && isHumanish(i); };
+    const ok_ = (id) => { const i = findIdea(s, id); return i && i.room <= 5 && isHumanish(i); };
     const ids = [...new Set((m.ids || []).map(Number))].filter(ok_).slice(0, 5);
     if (ids.length < 2) return err('Escolha de 2 a 5 finalistas.');
     s.finalists = ids; s.votingOpen = true; s.votes = {}; s.matrix = {};

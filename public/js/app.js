@@ -479,7 +479,7 @@ function slotsView() {
 }
 
 // --- sala 5: votação ---
-function candidates() { return S.ideas.filter((i) => i.room < 5 && (i.source !== 'oracle' || i.curated)); }
+function candidates() { return S.ideas.filter((i) => i.room <= 5 && (i.source !== 'oracle' || i.curated)); }
 function viewVoting() {
   const cur = canDo('Curador');
   if (!S.votingOpen) {
@@ -488,8 +488,12 @@ function viewVoting() {
     return `<p class="mut small">${esc(ROOM_TEXT[5].diverge)}</p>${briefCard(false)}
       <div class="card"><h3>🏁 Escolha de finalistas (${ui.finalSel.size}/5)</h3>
       ${cur ? '<p class="mut small">Marque de 2 a 5 ideias para a votação.</p>' : `<p class="mut small">Aguardando o Curador (${esc(holder('Curador')?.name || '-')}) escolher os finalistas.</p>`}
-      ${list.map((i) => `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;color:var(--txt)"><input type="checkbox" data-final="${i.id}" style="width:auto;margin-top:4px" ${ui.finalSel.has(i.id) ? 'checked' : ''} ${cur ? '' : 'disabled'}> <span><span class="badge">Sala ${i.room}</span> ${esc(i.text)}</span></label>`).join('') || '<p class="mut">Nenhuma ideia disponível.</p>'}
-      ${cur ? `<div class="row end"><button class="btn primary" data-act="open-vote">Abrir votação</button></div>` : ''}</div>`;
+      ${list.map((i) => `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600;color:var(--txt)"><input type="checkbox" data-final="${i.id}" style="width:auto;margin-top:4px" ${ui.finalSel.has(i.id) ? 'checked' : ''} ${cur ? '' : 'disabled'}> <span><span class="badge">${i.tag === 'Última hora' ? 'Última hora' : 'Sala ' + posOf(i.room)}</span> ${esc(i.text)}</span></label>`).join('') || '<p class="mut">Nenhuma ideia disponível.</p>'}
+      ${cur ? `<div class="row end"><button class="btn primary" data-act="open-vote">Abrir votação</button></div>` : ''}</div>
+      <div class="card ${list.length < 2 ? 'sync-wait' : ''}"><h3>➕ Ideia de última hora</h3>
+        <p class="mut small">${list.length < 2 ? '⚠️ Há menos de 2 ideias disponíveis para votar. Escrevam aqui as ideias que faltam (qualquer pessoa do grupo pode) e depois o Curador abre a votação.' : 'Faltou alguma ideia? Qualquer pessoa pode registrar mais uma antes de abrir a votação.'}</p>
+        <textarea id="lateIdea" data-keep maxlength="280" placeholder="Escreva uma ideia para o desafio…"></textarea>
+        <div class="row end"><button class="btn primary" data-act="add-late">Adicionar ideia</button></div></div>`;
   }
   const mine = S.votes[me.pid] || {};
   const used = Object.values(mine).reduce((a, b) => a + b, 0);
@@ -791,6 +795,7 @@ panel.addEventListener('click', (e) => {
       if (S.room === 3) m.parent = ui.parent;
       send(m); ta.value = ''; ta.focus(); break;
     }
+    case 'add-late': { const ta = $('#lateIdea'); const text = ta.value.trim(); if (text) { send({ t: 'idea', text }); ta.value = ''; } break; }
     case 'add-slot': { const ta = $(`#slot-${b.dataset.slot}`); const text = ta.value.trim(); if (text) { send({ t: 'idea', text, slot: +b.dataset.slot }); ta.value = ''; } break; }
     case 'parent': ui.parent = id; renderPanel(); break;
     case 'lens': ui.lens = b.dataset.k; renderPanel(); break;
